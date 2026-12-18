@@ -1,0 +1,84 @@
+# Local development stack. Everything runs inside your own network; only the Claude API is external.
+#   cp .env.example .env   (add your ANTHROPIC_API_KEY)
+#   docker compose up -d --build
+#   docker compose exec api python -m app.cli seed      # demo users, glossary, 5 dummy toolkits
+# Open http://localhost:3000
+
+name: am-pitch-assistant
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://am:${POSTGRES_PASSWORD:-am}@db:5432/am_pitch
+  EMBEDDINGS_URL: http://embeddings:80
+  EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-tei}
+  LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+  LLM_MODEL_STRONG: ${LLM_MODEL_STRONG:-claude-opus-5-5}
+  LLM_MODEL_FAST: ${LLM_MODEL_FAST:-claude-haiku-5-5}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 random characters)}
+  BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+  BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-admin123}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: am
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-am}
+      POSTGRES_DB: am_pitch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # local only; used by the test suite
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U am -d am_pitch"]
+      interval: 5s
+      retries: 20
+
+  # Local embeddings (BAAI/bge-m3, multilingual). Downloads ~2 GB of model weights on first start.
+  # To skip it, set EMBEDDINGS_PROVIDER=hash in .env (keyword-only search, fine for a quick demo).
+  embeddings:
+    image: ${TEI_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.8}
+    command: ["--model-id", "BAAI/bge-m3", "--max-client-batch-size", "32"]
+    volumes:
+      - tei-cache:/data
+    ports:
+      - "127.0.0.1:8081:80"
+    profiles: ["tei"]
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment: *backend-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 5s
+      retries: 30
+
+  worker:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["python", "-m", "app.worker.main"]
+    environment: *backend-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      api: { condition: service_healthy }   # api runs the migrations first
+
+  web:
+    build:
+      context: frontend
+      args:
+        BACKEND_URL: http://api:8000
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  storage:
+  tei-cache:

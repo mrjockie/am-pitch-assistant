@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+/* Neutral UI with a red accent. The official Telkomsel brand applies to generated decks via the
+   admin-uploaded master template; the web UI stays deliberately plain. */
+@theme {
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-500: #e11d2a;
+  --color-brand-600: #c8101d;
+  --color-brand-700: #a50d18;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

@@ -44,6 +44,8 @@ def _fake_tags(variables: dict[str, Any]) -> dict:
     use_cases = []
     for line in text.splitlines():
         line = line.strip(" -•*\t")
+        if "dummy" in line.lower():
+            continue
         if 15 < len(line) < 90 and re.search(r"(use case|kasus|untuk |for |reduce|menurunkan|increase|meningkatkan)", line.lower()):
             use_cases.append(line)
         if len(use_cases) >= 5:

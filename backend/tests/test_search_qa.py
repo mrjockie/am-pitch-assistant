@@ -8,7 +8,7 @@ from app.models import Toolkit, ToolkitVersion
 from app.services.ingest.pipeline import create_upload
 from app.services.llm.client import LLMClient, set_llm
 from app.services.llm.fake import FakeProvider
-from app.services.qa import ask, validate_citations
+from app.services.qa import ask, renumber_citations, validate_citations
 from app.services.search import SearchFilters, search
 from app.worker.queue import run_pending
 from tests.conftest import seed_file
@@ -114,3 +114,10 @@ def test_ask_endpoint(kb, am_client):
     body = r.json()
     assert body["passages"]
     assert all("citation" in c for c in body["citations"])
+
+
+def test_renumber_citations_maps_passage_ids_to_source_numbers(kb, db):
+    hits = search(db, "SIM swap account takeover", k=4)
+    valid, _ = validate_citations(["P3", "P1"], hits)
+    text = "First fact [P3]. Second [P1, P3]. Invented [P9]. Uncited [P2]."
+    assert renumber_citations(text, hits, valid) == "First fact [1]. Second [2, 1]. Invented. Uncited."

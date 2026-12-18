@@ -1,0 +1,120 @@
+# CLAUDE.md — AM Pitch Assistant
+
+Project context, decisions and conventions for future sessions. Keep this file current: update
+"Status", "Decisions" and "Assumptions" whenever they change.
+
+## What this is
+
+A sales-enablement web tool for Telkomsel Account Managers (AMs). It takes an AM from
+"client name" → validated problem statements → one tailored, integrated solution → pitch deck + pitching
+script, **grounded only in the official product sales toolkits** uploaded by the product team.
+
+Owner: VP Data Solution & Digital Financial Services. UI language: English. Client-facing outputs:
+Bahasa Indonesia (default) or English.
+
+## Status (phased delivery)
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 Foundation | Auth + roles, toolkit upload/ingestion, tagging, versioning/expiry, hybrid search, ask-the-KB, glossary, templates, jobs, LLM audit log | **Done** |
+| 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store | Next |
+| 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | Planned |
+| 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | Planned |
+| 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Planned |
+
+## Architecture
+
+```
+frontend/  Next.js 16 (App Router, TS, Tailwind v4). Client components call same-origin /api/*,
+           rewritten to the FastAPI backend (next.config.ts, BACKEND_URL baked in at build time).
+backend/   FastAPI + SQLAlchemy 2 + Alembic. One Python package for API and worker.
+  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin)
+  app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py,
+                  embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake)
+  app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop
+  alembic/        migrations (one per phase: 0001_phase_1_foundation, …)
+prompts/   Versioned LLM prompt templates (*.md with YAML front-matter). Product team edits these.
+seed/      Fictional demo toolkits (+ generate_seed.py), glossary.csv. ALL DUMMY DATA.
+docker-compose.yml  db (pgvector), embeddings (TEI bge-m3, profile "tei"), api, worker, web
+```
+
+Data flow (Phase 1): upload → `toolkit_versions` row + file in storage → `ingest_toolkit_version` job →
+parse (page/slide/sheet/heading kept) → chunk (never crosses a location) → embed (`Product:/Section:` header
++ text) → slide PNGs via LibreOffice → tag suggestion (fast model) → publish (new version current, old archived).
+
+## Conventions
+
+- **Grounding is enforced in code, not only in prompts.** LLM citations are validated against the passages
+  actually retrieved (`services/qa.py::validate_citations`); an answer that claims to be found without a valid
+  citation is withheld. Phase 2/3 generators must follow the same pattern (cite chunk ids from the retrieved set).
+- **Every LLM call goes through `services/llm/client.py::LLMClient.structured`**: versioned prompt file → model
+  by tier (`fast`/`strong` from config) → Pydantic-validated JSON (`messages.parse`) → PII-masked row in `llm_calls`.
+  Never call the Anthropic SDK directly elsewhere. New prompt = new `prompts/<name>.md` + schema in `llm/schemas.py`
+  + handler in `llm/fake.py` (so tests and offline demos keep working).
+- Bump a prompt's `version` whenever its wording changes (the version is logged with each call).
+- Models live in config (`LLM_MODEL_STRONG`, `LLM_MODEL_FAST`), never in code. Strong-tier calls on models that
+  support it use server-side refusal fallbacks (`fallbacks="default"`, beta `server-side-fallback-2026-07-01`).
+- Retrieval hard filters (always): current version, status ready, toolkit not retired, `valid_until` null or ≥ today.
+- Long work runs as a job (`worker/queue.py`: `@handler("type")`, `enqueue()`); register the module in
+  `worker/registry.py`. Handlers report progress via `ctx.progress()`.
+- Storage keys are relative paths (`services/storage.py`) so storage can move to S3/MinIO later.
+- Auth: JWT in httpOnly cookie `am_session` (or Bearer header). Use `require_admin` / `require_roles(...)` /
+  `require_any` dependencies on every route. Roles: `admin`, `am`, `manager`.
+- Frontend: pages are client components; dynamic routes use the Next 16 pattern
+  `<Suspense>{params.then(({id}) => <ClientView id={id}/>)}</Suspense>`. Read
+  `frontend/node_modules/next/dist/docs/` before using Next APIs — this Next version differs from older ones.
+  Login/logout use full page loads on purpose (Next keeps client state of visited routes; a new session must
+  not see the previous user's data).
+- Tests: `backend/tests`, run offline (fake LLM + hash embedder) against a real Postgres (`am_pitch_test`).
+  Write tests for ingestion, retrieval, workflow state transitions and generation logic.
+- Commit messages: imperative summary line, short body explaining why.
+
+## How to run
+
+- Docker: `cp .env.example .env` (set `JWT_SECRET`, `ANTHROPIC_API_KEY`) → `docker compose up -d --build` →
+  `docker compose exec api python -m app.cli seed` → http://localhost:3000 (admin@example.com / admin123,
+  am@example.com / am123456).
+- Offline demo without API key or model download: `.env` with `LLM_PROVIDER=fake`, `EMBEDDINGS_PROVIDER=hash`,
+  no `COMPOSE_PROFILES`.
+- Tests: `docker compose up -d db` then `cd backend && pytest` (creates/uses database `am_pitch_test`;
+  create it once: `docker compose exec db createdb -U am am_pitch_test`).
+- See README.md for the non-Docker dev loop.
+
+## Decisions (with reasons)
+
+1. **Postgres job queue instead of Redis/Celery** — one less service on the internal cloud; volume is small.
+2. **Local embeddings (TEI + BAAI/bge-m3, 1024-dim)** — strong on Bahasa Indonesia; toolkit text never leaves the
+   network for indexing. `hash` embedder is an offline fallback (keyword overlap only) used by tests.
+3. **Hybrid retrieval (pgvector cosine + Postgres `simple` full-text, merged by RRF k=60)** — vectors for meaning
+   across ID/EN; full-text for exact product names and acronyms. `simple` config because Postgres has no
+   Indonesian stemmer.
+4. **Light parsers (PyMuPDF, python-pptx, python-docx, openpyxl) instead of `unstructured`** — faster install,
+   exact page/slide/sheet locations for citations.
+5. **Slide images via LibreOffice → PDF → PyMuPDF PNG** — enables reusing official slides in deck appendices
+   (Phase 3) and previews now. Best-effort: ingestion continues without it.
+6. **Structured outputs with Pydantic (`client.messages.parse`)** — schema-validated JSON for every LLM output.
+7. **Anthropic API direct for now, provider behind `LLMClient`** — Bedrock/Vertex (Indonesia/Singapore region)
+   can be added later without touching services.
+8. **Backend image on Ubuntu 24.04** — LTS base with Python 3.12 and LibreOffice from the same package source.
+9. **Neutral web UI with a red accent; no Telkomsel logo/brand assets copied** — official branding enters via the
+   admin-uploaded master template used for decks.
+
+## Assumptions (chosen defaults; confirm or change)
+
+- Pilot scale: ~10–50 AMs, 20–50 toolkits, single server.
+- Auth: email + password, admin-created accounts, no self-signup; JWT 12 h; structured for OIDC later.
+- A newly processed toolkit is searchable immediately; tags are pre-filled from the AI suggestion (only empty
+  fields) and marked "to confirm" until the admin confirms. Unconfirmed tags do not block retrieval.
+- A new version becomes current when it finishes processing; if processing fails the old version stays current.
+  Admin can roll back with "Make current".
+- A new version inherits the current version's `valid_until` unless a new date is given.
+- Images inside documents are counted and slides rendered, but **no OCR** yet: scanned-image PDFs fail
+  ingestion with a clear message.
+- Max upload 50 MB per file.
+- Competitor / "already served" notes (Phase 2) will be visible only to the project's AM, managers and admins,
+  and never on client-facing output.
+- Opportunity radar (Phase 4) starts with web search restricted to procurement/news domains; scrapers are
+  pluggable per source later. Alerts are in-app only.
+- TEI image tag `cpu-1.8` could not be verified from the build environment; override with `TEI_IMAGE` if needed.
+- Seed data is fictional (products TelcoScore, LokaSight, VeriFi Identity, SMSBank Connect; client for Phase 2
+  will be fictional too) to avoid any confusion with real intelligence.

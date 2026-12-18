@@ -47,6 +47,13 @@ def create_upload(
         toolkit = db.get(Toolkit, toolkit_id)
         if toolkit is None:
             raise LookupError("Toolkit not found")
+        if valid_until is None:
+            # A new version keeps the current version's expiry unless the admin gives a new date.
+            valid_until = db.scalar(
+                select(ToolkitVersion.valid_until).where(
+                    ToolkitVersion.toolkit_id == toolkit.id, ToolkitVersion.is_current.is_(True)
+                )
+            )
     else:
         toolkit = Toolkit(product_name=(product_name or Path(filename).stem).strip(), owner=owner)
         db.add(toolkit)

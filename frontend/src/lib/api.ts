@@ -1,0 +1,288 @@
+// Typed client for the FastAPI backend. All calls go to same-origin /api/* (proxied by next.config.ts).
+
+export type Role = "admin" | "am" | "manager";
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  active: boolean;
+  created_at: string;
+}
+
+export type VersionStatus = "uploaded" | "processing" | "ready" | "failed";
+
+export interface TagSuggestion {
+  product_name?: string | null;
+  category?: string | null;
+  industries?: string[];
+  personas?: string[];
+  use_cases?: string[];
+  summary?: string | null;
+  language?: string | null;
+  error?: string;
+}
+
+export interface Version {
+  id: string;
+  version_no: number;
+  version_label: string | null;
+  filename: string;
+  mime: string;
+  status: VersionStatus;
+  error: string | null;
+  is_current: boolean;
+  valid_until: string | null;
+  language: string | null;
+  page_count: number | null;
+  image_count: number | null;
+  suggested_tags: TagSuggestion | null;
+  created_at: string;
+  archived_at: string | null;
+  chunk_count: number;
+  expired: boolean;
+}
+
+export interface Toolkit {
+  id: string;
+  product_name: string;
+  category: string | null;
+  industries: string[];
+  personas: string[];
+  use_cases: string[];
+  owner: string | null;
+  tags_confirmed: boolean;
+  retired: boolean;
+  created_at: string;
+  updated_at: string;
+  current_version: Version | null;
+  latest_version: Version | null;
+  searchable: boolean;
+}
+
+export interface ToolkitDetail extends Toolkit {
+  versions: Version[];
+}
+
+export interface ChunkLocation {
+  kind: "page" | "slide" | "sheet" | "section";
+  number: number | null;
+  sheet: string | null;
+  section_title: string | null;
+}
+
+export interface Chunk {
+  id: string;
+  ordinal: number;
+  text: string;
+  location: ChunkLocation;
+}
+
+export interface Slide {
+  id: string;
+  slide_no: number;
+  title: string | null;
+  has_image: boolean;
+}
+
+export interface Hit {
+  chunk_id: string;
+  text: string;
+  location: ChunkLocation;
+  toolkit_id: string;
+  product_name: string;
+  toolkit_version_id: string;
+  version_no: number;
+  filename: string;
+  score: number;
+  vector_rank: number | null;
+  text_rank: number | null;
+  citation: string;
+}
+
+export interface AskResult {
+  answer_found: boolean;
+  answer: string;
+  citations: Hit[];
+  passages: Hit[];
+  dropped_citations: string[];
+}
+
+export interface GlossaryTerm {
+  id: string;
+  term_en: string;
+  term_id: string;
+  keep_as_is: boolean;
+  notes: string | null;
+  updated_at: string;
+}
+
+export interface TemplateLayout {
+  index: number;
+  name: string;
+  placeholders: { idx: number; type: string; name: string }[];
+}
+
+export interface DeckTemplate {
+  id: string;
+  name: string;
+  layouts: TemplateLayout[];
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface Job {
+  id: string;
+  type: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  progress: number;
+  message: string | null;
+  error: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface LLMCall {
+  id: string;
+  project_id: string | null;
+  job_id: string | null;
+  prompt_name: string;
+  prompt_version: string;
+  model: string;
+  status: string;
+  error: string | null;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface LLMCallDetail extends LLMCall {
+  request_redacted: { system?: string; user?: string };
+  response_redacted: Record<string, unknown> | null;
+}
+
+export interface SystemInfo {
+  llm_provider: string;
+  llm_model_strong: string;
+  llm_model_fast: string;
+  embeddings_provider: string;
+  embeddings_url: string | null;
+  libreoffice: boolean;
+  prompts: { name: string; version: string; tier: string; description: string }[];
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") msg = body.detail;
+      else if (Array.isArray(body.detail)) msg = body.detail.map((d: { msg: string }) => d.msg).join("; ");
+    } catch {
+      /* not JSON */
+    }
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+      // Session expired mid-use: this module is outside React, so the router is not available here.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
+    }
+    throw new ApiError(res.status, msg);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const api = {
+  // auth
+  login: (email: string, password: string) => request<User>("/auth/login", { method: "POST", body: json({ email, password }) }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  me: () => request<User>("/auth/me"),
+
+  // users
+  users: () => request<User[]>("/users"),
+  createUser: (u: { email: string; name: string; password: string; role: Role }) =>
+    request<User>("/users", { method: "POST", body: json(u) }),
+  updateUser: (id: string, u: Partial<{ name: string; role: Role; active: boolean; password: string }>) =>
+    request<User>(`/users/${id}`, { method: "PATCH", body: json(u) }),
+
+  // toolkits
+  toolkits: (includeRetired = false) => request<Toolkit[]>(`/toolkits?include_retired=${includeRetired}`),
+  toolkit: (id: string) => request<ToolkitDetail>(`/toolkits/${id}`),
+  upload: (form: FormData) => request<{ toolkit_id: string; version_id: string; job_id: string }>("/toolkits/upload", { method: "POST", body: form }),
+  updateToolkit: (id: string, body: Partial<Toolkit>) => request<ToolkitDetail>(`/toolkits/${id}`, { method: "PATCH", body: json(body) }),
+  updateVersion: (id: string, body: { version_label?: string; valid_until?: string | null; clear_valid_until?: boolean }) =>
+    request<Version>(`/toolkits/versions/${id}`, { method: "PATCH", body: json(body) }),
+  reprocess: (id: string) => request<{ job_id: string }>(`/toolkits/versions/${id}/reprocess`, { method: "POST" }),
+  makeCurrent: (id: string) => request<Version>(`/toolkits/versions/${id}/make-current`, { method: "POST" }),
+  chunks: (versionId: string) => request<Chunk[]>(`/toolkits/versions/${versionId}/chunks`),
+  slides: (versionId: string) => request<Slide[]>(`/toolkits/versions/${versionId}/slides`),
+  slideImageUrl: (assetId: string) => `/api/toolkits/slides/${assetId}/image`,
+  downloadUrl: (versionId: string) => `/api/toolkits/versions/${versionId}/download`,
+
+  // knowledge base
+  search: (body: { query: string; toolkit_ids?: string[]; industries?: string[]; k?: number }) =>
+    request<Hit[]>("/kb/search", { method: "POST", body: json(body) }),
+  ask: (body: { query: string; toolkit_ids?: string[]; industries?: string[]; k?: number }) =>
+    request<AskResult>("/kb/ask", { method: "POST", body: json(body) }),
+
+  // glossary
+  glossary: () => request<GlossaryTerm[]>("/glossary"),
+  createTerm: (t: Omit<GlossaryTerm, "id" | "updated_at">) => request<GlossaryTerm>("/glossary", { method: "POST", body: json(t) }),
+  updateTerm: (id: string, t: Omit<GlossaryTerm, "id" | "updated_at">) =>
+    request<GlossaryTerm>(`/glossary/${id}`, { method: "PUT", body: json(t) }),
+  deleteTerm: (id: string) => request<void>(`/glossary/${id}`, { method: "DELETE" }),
+  importGlossary: (form: FormData) => request<{ created: number; updated: number }>("/glossary/import", { method: "POST", body: form }),
+  glossaryExportUrl: "/api/glossary/export",
+
+  // templates
+  templates: () => request<DeckTemplate[]>("/templates"),
+  uploadTemplate: (form: FormData) => request<DeckTemplate>("/templates", { method: "POST", body: form }),
+  setDefaultTemplate: (id: string) => request<DeckTemplate>(`/templates/${id}/default`, { method: "POST" }),
+  deleteTemplate: (id: string) => request<void>(`/templates/${id}`, { method: "DELETE" }),
+  templateDownloadUrl: (id: string) => `/api/templates/${id}/download`,
+
+  // jobs / audit / system
+  job: (id: string) => request<Job>(`/jobs/${id}`),
+  jobs: (limit = 50) => request<Job[]>(`/jobs?limit=${limit}`),
+  llmCalls: (limit = 100) => request<LLMCall[]>(`/llm-calls?limit=${limit}`),
+  llmCall: (id: string) => request<LLMCallDetail>(`/llm-calls/${id}`),
+  system: () => request<SystemInfo>("/system"),
+};
+
+export function formatLocation(loc: ChunkLocation): string {
+  switch (loc.kind) {
+    case "page":
+      return `Page ${loc.number}`;
+    case "slide":
+      return `Slide ${loc.number}`;
+    case "sheet":
+      return `Sheet "${loc.sheet}"`;
+    default:
+      return loc.number ? `Section ${loc.number}` : "Section";
+  }
+}
+
+export function formatDate(iso: string | null | undefined, withTime = false): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return withTime
+    ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}

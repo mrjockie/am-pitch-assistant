@@ -47,6 +47,25 @@ def validate_citations(cited: list[str], hits: list[SearchHit]) -> tuple[list[Se
     return valid, dropped
 
 
+def renumber_citations(answer: str, hits: list[SearchHit], valid: list[SearchHit]) -> str:
+    """Replace passage ids like [P3] in the answer text with source numbers [1], [2] matching the
+    order of validated citations; remove markers that point to passages not cited/retrieved."""
+    order = {h.chunk_id: i + 1 for i, h in enumerate(valid)}
+
+    def repl(m: re.Match) -> str:
+        nums = []
+        for part in re.findall(r"P?(\d+)", m.group(1)):
+            idx = int(part)
+            if 1 <= idx <= len(hits) and hits[idx - 1].chunk_id in order:
+                n = order[hits[idx - 1].chunk_id]
+                if n not in nums:
+                    nums.append(n)
+        return f"[{', '.join(map(str, nums))}]" if nums else ""
+
+    text = re.sub(r"\[(P\d+(?:\s*[,;]\s*P?\d+)*)\]", repl, answer)
+    return re.sub(r"[ \t]+([.,;:])", r"\1", text).strip()
+
+
 def ask(db: Session, question: str, filters: SearchFilters | None = None, k: int = 8, user_id: uuid.UUID | None = None) -> QAResult:
     hits = search(db, question, k=k, filters=filters)
     if not hits:
@@ -55,6 +74,7 @@ def ask(db: Session, question: str, filters: SearchFilters | None = None, k: int
         "kb_answer", KBAnswer, CallContext(user_id=user_id), question=question, passages=format_passages(hits)
     )
     citations, dropped = validate_citations(out.citations, hits)
+    out.answer = renumber_citations(out.answer, hits, citations)
     answer_found = out.answer_found
     if answer_found and not citations:
         # A "found" answer with no valid citation is not grounded: refuse to present it as fact.

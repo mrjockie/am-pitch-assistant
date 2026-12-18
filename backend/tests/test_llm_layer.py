@@ -43,7 +43,7 @@ def test_llm_call_is_logged_with_redaction():
     assert out.product_name == "X"
     with SessionLocal() as s:
         log = s.query(LLMCall).one()
-        assert log.prompt_name == "tag_suggestion" and log.prompt_version == "1.0.0"
+        assert log.prompt_name == "tag_suggestion" and log.prompt_version == "1.0.0"  # from prompts/tag_suggestion.md
         assert log.model == "fake" and log.status == "ok"
         assert "sales@telco.id" not in log.request_redacted["user"]
         assert log.response_redacted["output"]["product_name"] == "X"

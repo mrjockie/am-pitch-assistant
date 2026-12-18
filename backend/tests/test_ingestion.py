@@ -87,6 +87,18 @@ def test_new_version_replaces_old_for_retrieval_but_old_is_archived(admin_client
     assert any("pigeon" in t for t in texts) and not any("satellite" in t for t in texts)
 
 
+def test_new_version_inherits_expiry_unless_given(admin_client):
+    first = str(date.today() + timedelta(days=30))
+    v1 = upload(admin_client, "a.docx", make_docx("Some content."), product_name="Demo", valid_until=first)
+    run_pending()
+    upload(admin_client, "b.docx", make_docx("More content."), toolkit_id=v1["toolkit_id"])
+    explicit = str(date.today() + timedelta(days=90))
+    upload(admin_client, "c.docx", make_docx("Even more."), toolkit_id=v1["toolkit_id"], valid_until=explicit)
+    versions = {v["version_no"]: v for v in admin_client.get(f"/api/toolkits/{v1['toolkit_id']}").json()["versions"]}
+    assert versions[2]["valid_until"] == first
+    assert versions[3]["valid_until"] == explicit
+
+
 def test_failed_version_keeps_previous_current(admin_client):
     v1 = upload(admin_client, "a.docx", make_docx("Working content about fraud prevention."), product_name="Demo")
     run_pending()
