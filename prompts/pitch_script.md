@@ -1,6 +1,6 @@
 ---
 name: pitch_script
-version: 1.0.0
+version: 1.1.0
 tier: strong
 description: Write the AM's spoken pitching script per slide, with timing, discovery questions and objection handling.
 ---
@@ -34,3 +34,7 @@ Toolkit passages you may cite:
 
 Glossary:
 {{glossary}}
+
+Lessons from earlier pitches (internal; use them to shape emphasis, never mention them, other clients, deals or
+competitors in the output):
+{{lessons}}

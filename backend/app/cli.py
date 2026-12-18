@@ -25,6 +25,7 @@ SEED_DIR = REPO_ROOT / "seed"
 
 DEMO_USERS = [
     ("am@example.com", "Andi Pratama (AM)", Role.am, "am123456"),
+    ("am2@example.com", "Budi Santoso (AM)", Role.am, "am234567"),
     ("manager@example.com", "Sari Wulandari (Manager)", Role.manager, "manager123"),
 ]
 
@@ -104,6 +105,7 @@ def seed(inline: bool) -> None:
             print("Deck template: neutral demo master added as default")
 
         seed_radar(db)
+        seed_history(db)
 
     if inline:
         from app.services.radar.run import enqueue_due_searches
@@ -137,6 +139,94 @@ def seed_radar(db) -> None:
         db.add(RadarSearch(owner_id=am.id, next_run_at=datetime.now(timezone.utc), **spec))
     db.commit()
     print(f"Radar: {len(DEMO_RADAR)} demo searches added for {am.email} (run by the worker's scheduler)")
+
+
+# Fictional closed and open deals so the Phase 5 dashboard has something to show. (client, industry, persona,
+# owner index, days ago, problems as (statement, product or None), outcome, reason, value in IDR million)
+DEMO_HISTORY = [
+    ("PT Arta Kredit Mandiri", "Multifinance", "Chief Risk Officer", 0, 110,
+     [("New-to-credit applicants have no bureau history", "TelcoScore"), ("Fraud in digital onboarding", "VeriFi Identity")],
+     "won", "product_fit", 2800),
+    ("PT Dana Cepat Indonesia", "Fintech", "Head of Risk", 0, 95,
+     [("Account takeover through SIM swap", "VeriFi Identity")], "won", "data_privacy", 1200),
+    ("PT Bank Pesisir Timur", "Banking", "Head of Digital Banking", 1, 90,
+     [("OTP messages arrive late", "SMSBank Connect"), ("Branch network planning outside Java", "LokaSight")],
+     "lost", "price", 1900),
+    ("PT Pembiayaan Rakyat Sejahtera", "Multifinance", "CFO", 1, 80,
+     [("Rising NPF in cash loans", "TelcoScore"), ("Collections cannot reach customers", None)],
+     "lost", "integration_effort", 2100),
+    ("PT Toko Rumah Nusantara", "Retail", "Head of Expansion", 0, 70,
+     [("Choosing sites for 150 new stores", "LokaSight")], "won", "relationship", 900),
+    ("PT Asuransi Lindung Jaya", "Insurance", "Chief Operating Officer", 1, 60,
+     [("Claim fraud in the digital channel", "VeriFi Identity"), ("Policy-holder reminders fail", "SMSBank Connect")],
+     "no_decision", "timing_budget", 1500),
+    ("PT Kredit Motor Andalan", "Multifinance", "Chief Risk Officer", 1, 45,
+     [("Scoring thin-file motorcycle buyers", "TelcoScore")], "lost", "price", 1600),
+    ("PT Logistik Sinar Timur", "Logistics", "Head of Network Planning", 0, 30,
+     [("Hub locations in Sulawesi", "LokaSight"), ("Driver identity checks", "VeriFi Identity")], "pitched", None, 1100),
+    ("PT Bank Digital Harapan", "Banking", "Chief Digital Officer", 0, 14,
+     [("Onboarding drop-off from slow verification", "VeriFi Identity"), ("Core ledger replacement", None)],
+     "open", None, None),
+]
+
+
+def seed_history(db) -> None:
+    """Demo history for the manager dashboard: closed deals, ratings and usage over ~4 months. Idempotent."""
+    from datetime import datetime, timezone
+
+    from app.models import OutputFeedback, PitchProject, ProblemStatement, SolutionMapping, UsageEvent
+    from app.services.learning import prompt_versions
+    from app.services.projects.workflow import normalize_client_name
+
+    marker = "[Demo history]"
+    if db.scalar(select(PitchProject.id).where(PitchProject.meeting_notes.startswith(marker)).limit(1)):
+        return
+    owners = [db.scalar(select(User).where(User.email == e)) for e, _name, role, _pw in DEMO_USERS if role == Role.am]
+    toolkits = {t.product_name: t.id for t in db.scalars(select(Toolkit))}
+    if not all(owners) or not toolkits:
+        return
+    now = datetime.now(timezone.utc)
+    for client, industry, persona, oi, ago, problems, outcome, reason, value in DEMO_HISTORY:
+        created = now - timedelta(days=ago)
+        p = PitchProject(owner_id=owners[oi].id, client_name=client, client_name_norm=normalize_client_name(client),
+                         industry=industry, persona=persona, meeting_notes=f"{marker} Fictional deal for the dashboard demo.",
+                         output_language="id", pitch_length=30, status="confirmed", created_at=created, updated_at=created,
+                         research={"researched_at": created.isoformat(), "demo": True,
+                                   "prompt_versions": prompt_versions(["client_research", "problem_statements", "solution_mapping"])},
+                         confirmed_at=created + timedelta(days=2))
+        db.add(p)
+        db.flush()
+        names = []
+        for rank, (statement, product) in enumerate(problems):
+            prob = ProblemStatement(project_id=p.id, statement=statement, category="client_specific", confidence="medium",
+                                    origin="am", decision="relevant", rank=rank, evidence="Demo history",
+                                    mapping_status="done", gap_note=None if product else "No matching product (demo)")
+            db.add(prob)
+            db.flush()
+            if product and product in toolkits:
+                db.add(SolutionMapping(problem_id=prob.id, toolkit_id=toolkits[product], product_name=product,
+                                       fit="strong", citations=[], origin="am", selected=True))
+                names.append(product)
+        if outcome != "open":
+            p.outcome, p.pitched_at = outcome, (created + timedelta(days=7)).date()
+            p.deal_value_idr = value * 1_000_000 if value else None
+        if outcome in ("won", "lost", "no_decision"):
+            p.outcome_reason, p.outcome_at, p.outcome_products = reason, created + timedelta(days=30), names
+        elif value:
+            p.deal_value_idr = value * 1_000_000
+        uid = owners[oi].id
+        for i, ev in enumerate(["project_created", "research_started", "project_confirmed", "pitch_generated", "pitch_downloaded"]):
+            db.add(UsageEvent(user_id=uid, event=ev, project_id=p.id, meta={}, created_at=created + timedelta(days=i)))
+        db.add(OutputFeedback(project_id=p.id, target="deck", rating=1 if outcome == "won" else -1, user_id=uid,
+                              comment=None if outcome == "won" else "Too many slides for a 30-minute meeting",
+                              prompt_versions={"deck_content": "1.0.0"}, created_at=created + timedelta(days=4)))
+    for week in range(8):
+        for oi, owner in enumerate(owners):
+            for k in range(2 + (week + oi) % 3):
+                db.add(UsageEvent(user_id=owner.id, event="kb_question", meta={"answered": True},
+                                  created_at=now - timedelta(days=7 * week + k)))
+    db.commit()
+    print(f"History: {len(DEMO_HISTORY)} fictional demo deals added for the dashboard")
 
 
 def main(argv: list[str] | None = None) -> None:

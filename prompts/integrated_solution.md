@@ -1,6 +1,6 @@
 ---
 name: integrated_solution
-version: 1.0.0
+version: 1.1.0
 tier: strong
 description: Combine the AM-confirmed problems and selected products into one integrated, consultative solution.
 ---
@@ -31,3 +31,7 @@ Selected products and their toolkit passages:
 
 Glossary (English → Bahasa Indonesia; "keep" = use the English term as-is):
 {{glossary}}
+
+Lessons from earlier pitches (internal; use them to shape emphasis, never mention them, other clients, deals or
+competitors in the output):
+{{lessons}}

@@ -294,9 +294,17 @@ class ProjectOut(ORM):
     updated_at: datetime
     confirmed_at: datetime | None
     problem_count: int = 0
+    outcome: str = "open"
+    outcome_reason: str | None = None
+    deal_value_idr: int | None = None
+    pitched_at: date | None = None
+    outcome_at: datetime | None = None
 
 
 class ProjectDetail(ProjectOut):
+    outcome_note: str | None = None
+    outcome_competitor: str | None = None
+    outcome_products: list[str] | None = None
     meeting_notes: str | None
     research: dict | None
     research_error: str | None
@@ -476,3 +484,32 @@ class NotificationOut(ORM):
 
 class NotificationsRead(BaseModel):
     ids: list[uuid.UUID] = Field(default_factory=list)  # empty = mark all as read
+
+
+# ---------- Phase 5: learning & management
+class OutcomeIn(BaseModel):
+    outcome: str = Field(pattern="^(open|pitched|won|lost|no_decision)$")
+    reason: str | None = Field(default=None, max_length=32)
+    note: str | None = Field(default=None, max_length=2000)
+    competitor: str | None = Field(default=None, max_length=255)
+    deal_value_idr: int | None = Field(default=None, ge=0)
+    pitched_at: date | None = None
+
+
+class FeedbackIn(BaseModel):
+    target: str = Field(pattern="^(research|solution|deck|script)$")
+    rating: int = Field(description="1 = useful, -1 = not useful")
+    comment: str | None = Field(default=None, max_length=2000)
+    draft_id: uuid.UUID | None = None
+
+
+class FeedbackOut(ORM):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    draft_id: uuid.UUID | None
+    target: str
+    rating: int
+    comment: str | None
+    prompt_versions: dict
+    user_id: uuid.UUID | None
+    created_at: datetime

@@ -27,6 +27,7 @@ from app.services.llm.schemas import (
 from app.services.pitch import grounding as g
 from app.services.pitch.context import PitchContext, build_context, dumps
 from app.services.pitch.render import L10N
+from app.services.learning import PITCH_PROMPTS, prompt_versions
 from app.worker.queue import JobContext, handler
 
 GENERATE_JOB = "generate_pitch"
@@ -163,7 +164,8 @@ def _save(db: Session, project: PitchProject, ctx: PitchContext, reason: str, so
     draft = PitchDraft(project_id=project.id, version_no=_next_version(db, project.id), language=ctx.language,
                        reason=reason, solution=solution, slides=slides, script=script, passages=ctx.passages,
                        warnings=warnings, template_id=tmpl.id if tmpl else None,
-                       based_on_confirmed_at=project.confirmed_at, created_by=user_id)
+                       based_on_confirmed_at=project.confirmed_at, created_by=user_id,
+                       prompt_versions=prompt_versions(PITCH_PROMPTS))
     db.add(draft)
     db.commit()
     return draft

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorNote, Input, ProgressBar, Select, Spinner, Textarea, cx } from "@/components/ui";
+import { RateOutput } from "@/components/rate-output";
 import { api, formatDate, type Draft, type DraftSlide, type DraftSummary, type Job, type ProjectDetail, type ScriptPart } from "@/lib/api";
 
 const LANG = { id: "Bahasa Indonesia", en: "English" } as const;
@@ -214,6 +215,14 @@ export function PitchView({ projectId }: { projectId: string }) {
           {tab === "slides" && <SlidesTab draft={draft} projectId={projectId} editable={editable} onJob={setJob} onSaved={setDraftAndList(setDraft, load)} />}
           {tab === "script" && <ScriptTab draft={draft} projectId={projectId} editable={editable} onJob={setJob} />}
           {tab === "solution" && <SolutionTab draft={draft} />}
+          <div className="mt-4 rounded-md border border-slate-200 bg-white px-4 py-3">
+            <RateOutput
+              key={`${draft.id}-${tab}`}
+              projectId={projectId}
+              draftId={draft.id}
+              target={tab === "slides" ? "deck" : tab === "script" ? "script" : "solution"}
+            />
+          </div>
         </>
       )}
     </div>

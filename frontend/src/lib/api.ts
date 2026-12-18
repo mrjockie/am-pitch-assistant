@@ -262,9 +262,17 @@ export interface Project {
   updated_at: string;
   confirmed_at: string | null;
   problem_count: number;
+  outcome: Outcome;
+  outcome_reason: string | null;
+  deal_value_idr: number | null;
+  pitched_at: string | null;
+  outcome_at: string | null;
 }
 
 export interface ProjectDetail extends Project {
+  outcome_note: string | null;
+  outcome_competitor: string | null;
+  outcome_products: string[] | null;
   meeting_notes: string | null;
   research: Research | null;
   research_error: string | null;
@@ -375,6 +383,98 @@ export interface Draft extends DraftSummary {
 }
 
 export type ScriptPart = "opening" | "closing" | "discovery_questions" | "objections";
+
+// ---------- learning & management (Phase 5)
+export type Outcome = "open" | "pitched" | "won" | "lost" | "no_decision";
+export const OUTCOME_LABELS: Record<Outcome, string> = {
+  open: "Open",
+  pitched: "Pitched, waiting",
+  won: "Won",
+  lost: "Lost",
+  no_decision: "No decision",
+};
+
+export interface OutcomeInput {
+  outcome: Outcome;
+  reason?: string | null;
+  note?: string | null;
+  competitor?: string | null;
+  deal_value_idr?: number | null;
+  pitched_at?: string | null;
+}
+
+export type FeedbackTarget = "research" | "solution" | "deck" | "script";
+
+export interface OutputFeedback {
+  id: string;
+  project_id: string;
+  draft_id: string | null;
+  target: FeedbackTarget;
+  rating: 1 | -1;
+  comment: string | null;
+  prompt_versions: Record<string, string>;
+  user_id: string | null;
+  created_at: string;
+}
+
+export interface Overview {
+  days: number;
+  scope: "am" | "all";
+  funnel: { stage: string; count: number }[];
+  outcomes: {
+    won: number;
+    lost: number;
+    no_decision: number;
+    open: number;
+    win_rate: number | null;
+    won_value_idr: number;
+    lost_value_idr: number;
+    open_value_idr: number;
+  };
+  per_am: {
+    user_id: string;
+    name: string;
+    projects: number;
+    confirmed: number;
+    pitches: number;
+    won: number;
+    lost: number;
+    won_value_idr: number;
+    win_rate: number | null;
+    signals_converted: number;
+    last_activity: string | null;
+  }[];
+  per_product: { product: string; proposed: number; won: number; lost: number; won_value_idr: number; win_rate: number | null }[];
+  loss_reasons: { reason: string; label: string; count: number }[];
+  win_reasons: { reason: string; label: string; count: number }[];
+  gaps: { count: number; items: { project_id: string; client: string; industry: string | null; statement: string; gap_note: string | null }[] };
+  industries: { industry: string; count: number }[];
+  radar: {
+    signals: number;
+    converted: number;
+    conversion_rate: number | null;
+    dismissed: number;
+    won_from_radar: number;
+    by_type: { type: string; found: number; converted: number }[];
+  };
+  usage: { weeks: { week: string; active_users: number; actions: number }[]; events: { event: string; count: number }[] };
+  feedback: { target: FeedbackTarget; up: number; down: number; satisfaction: number | null }[];
+  owners?: { id: string; name: string }[];
+}
+
+export interface PromptQuality {
+  prompt: string;
+  version: string;
+  up: number;
+  down: number;
+  satisfaction: number | null;
+  comments: string[];
+  calls: number;
+  errors: number;
+  error_rate: number | null;
+  avg_latency_ms: number | null;
+  avg_tokens_out: number | null;
+}
 
 // ---------- opportunity radar (Phase 4)
 export type SignalType = "tender" | "regulation" | "expansion" | "digital_initiative" | "news" | "hiring";
@@ -626,6 +726,16 @@ export const api = {
   unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
   markNotificationsRead: (ids: string[] = []) => request<{ updated: number }>("/notifications/read", { method: "POST", body: json({ ids }) }),
 
+  // learning & management
+  setOutcome: (id: string, body: OutcomeInput) => request<ProjectDetail>(`/projects/${id}/outcome`, { method: "PUT", body: json(body) }),
+  outcomeReasons: () => request<{ value: string; label: string }[]>("/outcome-reasons"),
+  giveFeedback: (id: string, body: { target: FeedbackTarget; rating: 1 | -1; comment?: string; draft_id?: string }) =>
+    request<OutputFeedback>(`/projects/${id}/feedback`, { method: "POST", body: json(body) }),
+  feedback: (id: string) => request<OutputFeedback[]>(`/projects/${id}/feedback`),
+  overview: (days: number, ownerId = "") => request<Overview>(`/analytics/overview?days=${days}${ownerId ? `&owner_id=${ownerId}` : ""}`),
+  projectsCsvUrl: (days: number, ownerId = "") => `/api/analytics/projects.csv?days=${days}${ownerId ? `&owner_id=${ownerId}` : ""}`,
+  promptQuality: (days = 180) => request<PromptQuality[]>(`/analytics/prompts?days=${days}`),
+
   // jobs / audit / system
   job: (id: string) => request<Job>(`/jobs/${id}`),
   jobs: (limit = 50) => request<Job[]>(`/jobs?limit=${limit}`),
@@ -653,4 +763,16 @@ export function formatDate(iso: string | null | undefined, withTime = false): st
   return withTime
     ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
     : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+/** "Rp 2,8 M" style (miliar = billion) for dashboard figures; full numbers stay in the CSV export. */
+export function formatIdr(v: number | null | undefined): string {
+  if (v == null) return "—";
+  if (v >= 1e9) return `Rp ${(v / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 1 })} M`;
+  if (v >= 1e6) return `Rp ${(v / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 0 })} jt`;
+  return `Rp ${v.toLocaleString("id-ID")}`;
+}
+
+export function formatPct(v: number | null | undefined): string {
+  return v == null ? "—" : `${Math.round(v * 100)}%`;
 }

@@ -1,6 +1,6 @@
 ---
 name: deck_content
-version: 1.0.0
+version: 1.1.0
 tier: strong
 description: Write the main slides (title, bullets, speaker notes) of a consultative pitch deck from the integrated solution.
 ---
@@ -49,3 +49,7 @@ Toolkit passages you may cite:
 
 Glossary:
 {{glossary}}
+
+Lessons from earlier pitches (internal; use them to shape emphasis, never mention them, other clients, deals or
+competitors in the output):
+{{lessons}}

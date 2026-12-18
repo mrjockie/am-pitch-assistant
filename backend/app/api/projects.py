@@ -36,6 +36,7 @@ from app.services.projects import workflow as wf
 from app.services.projects.mapping import manual_mapping
 from app.services.projects.research import MAP_JOB, RESEARCH_JOB
 from app.services.projects.snapshots import restore_snapshot, take_snapshot
+from app.services.usage import track
 from app.worker.queue import enqueue
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -96,6 +97,7 @@ def _start_research(db: Session, project: PitchProject, user: User) -> Job:
     except wf.WorkflowError as e:
         raise _conflict(e)
     project.research_error = None
+    track(db, user.id, "research_started", project.id)
     return enqueue(db, RESEARCH_JOB, {"project_id": str(project.id), "user_id": str(user.id)},
                    created_by=user.id, project_id=project.id)
 
@@ -134,6 +136,7 @@ def create_project(body: ProjectCreate, db: Session = Depends(get_db), user: Use
     )
     db.add(project)
     db.flush()
+    track(db, user.id, "project_created", project.id)
     for i, text in enumerate(t.strip() for t in body.known_problems if t and t.strip()):
         db.add(ProblemStatement(project_id=project.id, statement=text[:2000], category="client_specific",
                                 confidence="high", origin="am", decision="relevant", rank=i,
@@ -199,6 +202,7 @@ def confirm_project(project_id: uuid.UUID, db: Session = Depends(get_db), user: 
     except wf.WorkflowError as e:
         raise _conflict(e)
     take_snapshot(db, project, "Confirmed by AM", user.id)
+    track(db, user.id, "project_confirmed", project.id)
     db.commit()
     return _detail(db, project, user)
 

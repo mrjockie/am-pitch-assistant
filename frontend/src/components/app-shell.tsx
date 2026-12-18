@@ -22,6 +22,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/kb", label: "Ask the knowledge base", roles: ["admin", "am", "manager"] },
       { href: "/projects", label: "Pitch projects", roles: ["admin", "am", "manager"] },
       { href: "/radar", label: "Opportunity radar", roles: ["admin", "am", "manager"] },
+      { href: "/dashboard", label: "Dashboard", roles: ["admin", "am", "manager"] },
     ],
   },
   {
@@ -32,6 +33,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/admin/templates", label: "Deck templates", roles: ["admin"] },
       { href: "/admin/users", label: "Users", roles: ["admin"] },
       { href: "/admin/activity", label: "Jobs & LLM log", roles: ["admin"] },
+      { href: "/admin/quality", label: "Prompt quality", roles: ["admin"] },
     ],
   },
 ];

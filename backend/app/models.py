@@ -1,4 +1,4 @@
-"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects; Phase 3: pitch drafts; Phase 4: radar).
+"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects; Phase 3: pitch drafts; Phase 4: radar; Phase 5: win/loss, usage, feedback).
 
 Later phases add their tables through new Alembic migrations.
 """
@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Computed,
     Date,
@@ -254,6 +255,15 @@ class PitchProject(Base):
     research: Mapped[dict | None] = mapped_column(JSONB)
     research_error: Mapped[str | None] = mapped_column(Text)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Phase 5: win/loss. outcome: open | pitched | won | lost | no_decision. Internal only, never client-facing.
+    outcome: Mapped[str] = mapped_column(String(16), default="open", server_default="open", index=True)
+    outcome_reason: Mapped[str | None] = mapped_column(String(32))  # see services/learning.py::OUTCOME_REASONS
+    outcome_note: Mapped[str | None] = mapped_column(Text)
+    outcome_competitor: Mapped[str | None] = mapped_column(String(255))
+    deal_value_idr: Mapped[int | None] = mapped_column(BigInteger)
+    pitched_at: Mapped[date | None] = mapped_column(Date)
+    outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome_products: Mapped[list | None] = mapped_column(JSONB)  # product names in the pitch when the outcome was set
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -389,6 +399,7 @@ class PitchDraft(Base):
     warnings: Mapped[list] = mapped_column(JSONB, default=list)
     template_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("deck_templates.id", ondelete="SET NULL"))
     based_on_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    prompt_versions: Mapped[dict | None] = mapped_column(JSONB)  # {prompt name: version} used for this version
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -458,4 +469,33 @@ class Notification(Base):
     body: Mapped[str | None] = mapped_column(Text)
     link: Mapped[str | None] = mapped_column(String(512))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UsageEvent(Base):
+    """Phase 5 usage analytics. Stores ids and counts only: no client text, prompts or personal data."""
+
+    __tablename__ = "usage_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    event: Mapped[str] = mapped_column(String(48), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pitch_projects.id", ondelete="SET NULL"))
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)  # small enums only, e.g. {"format": "pptx"}
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class OutputFeedback(Base):
+    """An AM's rating of a generated output, tied to the prompt versions that produced it (quality review)."""
+
+    __tablename__ = "output_feedback"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    draft_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pitch_drafts.id", ondelete="SET NULL"))
+    target: Mapped[str] = mapped_column(String(16))  # research | solution | deck | script
+    rating: Mapped[int] = mapped_column(Integer)  # 1 = useful, -1 = not useful
+    comment: Mapped[str | None] = mapped_column(Text)
+    prompt_versions: Mapped[dict] = mapped_column(JSONB, default=dict)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

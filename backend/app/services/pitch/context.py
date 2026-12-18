@@ -41,6 +41,7 @@ class PitchContext:
     industry_context: list[str] = field(default_factory=list)
     glossary: list[dict] = field(default_factory=list)
     competitor_names: list[str] = field(default_factory=list)  # for the confidentiality filter only
+    lessons: str = ""  # Phase 5: guidance from earlier outcomes and ratings (services/learning.py)
 
     @property
     def language_name(self) -> str:
@@ -77,7 +78,8 @@ class PitchContext:
     def base_vars(self) -> dict:
         return dict(client_name=self.client_name, industry=self.industry or "(not specified)",
                     persona=self.persona or "(not specified)", pitch_length=str(self.pitch_length),
-                    language_name=self.language_name, glossary=self.glossary_text(), passages=self.passages_text())
+                    language_name=self.language_name, glossary=self.glossary_text(), passages=self.passages_text(),
+                    lessons=self.lessons or "(no lessons yet)")
 
 
 def _sid(ordinal: int) -> str:
@@ -145,7 +147,13 @@ def build_context(db: Session, project: PitchProject, language: str | None = Non
 
     ctx.glossary = [{"term_en": g.term_en, "term_id": g.term_id, "keep_as_is": g.keep_as_is}
                     for g in db.scalars(select(GlossaryTerm).order_by(GlossaryTerm.term_en))]
-    ctx.competitor_names = sorted({p.competitor_name for p in project.problems if p.competitor_name})
+    from app.services.learning import lessons
+
+    rivals = {p.competitor_name for p in project.problems if p.competitor_name}
+    rivals |= set(db.scalars(select(PitchProject.outcome_competitor).where(
+        PitchProject.client_name_norm == project.client_name_norm, PitchProject.outcome_competitor.is_not(None))))
+    ctx.competitor_names = sorted(rivals)
+    ctx.lessons = lessons(db, project)
     return ctx
 
 

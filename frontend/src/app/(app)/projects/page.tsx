@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth";
+import { OutcomeBadge } from "@/components/outcome-card";
 import { ProjectStatusBadge } from "@/components/project-status";
 import { Button, Card, EmptyState, ErrorNote, PageHeader } from "@/components/ui";
 import { api, formatDate, type Project } from "@/lib/api";
@@ -47,6 +48,7 @@ export default function ProjectsPage() {
                 <th className="px-4 py-2.5">Persona</th>
                 <th className="px-4 py-2.5">Status</th>
                 <th className="px-4 py-2.5">Problems</th>
+                <th className="px-4 py-2.5">Outcome</th>
                 {user.role !== "am" && <th className="px-4 py-2.5">Owner</th>}
                 <th className="px-4 py-2.5">Updated</th>
               </tr>
@@ -65,6 +67,7 @@ export default function ProjectsPage() {
                     <ProjectStatusBadge status={p.status} />
                   </td>
                   <td className="px-4 py-3 text-slate-600">{p.problem_count}</td>
+                  <td className="px-4 py-3">{p.status === "confirmed" ? <OutcomeBadge outcome={p.outcome} /> : <span className="text-slate-400">—</span>}</td>
                   {user.role !== "am" && <td className="px-4 py-3 text-slate-600">{p.owner_name}</td>}
                   <td className="px-4 py-3 text-slate-500">{formatDate(p.updated_at, true)}</td>
                 </tr>

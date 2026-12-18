@@ -3,7 +3,7 @@
 Sales-enablement tool for Telkomsel Account Managers: from **client name** → validated problem statements →
 one tailored, integrated solution → pitch deck + pitching script, grounded in the official product sales toolkits.
 
-**Current status: Phase 4 (Opportunity radar) done.** See `CLAUDE.md` for the full roadmap, architecture
+**Current status: all five phases done (Phase 5: learning & management).** See `CLAUDE.md` for the full roadmap, architecture
 and decisions.
 
 ## What Phase 1 does
@@ -63,6 +63,19 @@ and decisions.
   create an alert in the sidebar bell. Save, dismiss, or turn a signal into a pitch project in one click
   (research starts automatically). "Watch this client" on a project creates a client search.
 
+## What Phase 5 adds
+
+- **Win/loss tagging** — on a confirmed project record Pitched / Won / Lost / No decision, the main reason, the deal
+  value and (internally) the competitor. The products in the pitch are kept with the outcome.
+- **Learning loop** — new pitches in the same industry (or for the same client) get short guidance from earlier
+  outcomes, e.g. "lost twice on price → make commercial options and a small PoC explicit", plus AM comments on
+  earlier drafts. Notes, values and competitor names are never used.
+- **"Was this useful?"** on research, solution, deck and script; ratings are tied to the prompt versions.
+- **Dashboard** — managers: team funnel, win rate, won/lost/open value, per-AM and per-product tables, loss
+  reasons, product gaps (relevant problems without a product), radar conversion, weekly activity and ratings;
+  filter by AM and period; CSV export. AMs get the same view for their own work ("My results").
+- **Prompt quality (admin)** — ratings, error rate, latency and tokens per prompt version.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -71,7 +84,7 @@ Requirements: Docker with Compose v2.
 cp .env.example .env
 # edit .env: set JWT_SECRET (openssl rand -hex 32) and ANTHROPIC_API_KEY
 docker compose up -d --build          # first start downloads the bge-m3 embedding model (~2 GB)
-docker compose exec api python -m app.cli seed    # demo users, glossary, 5 dummy toolkits
+docker compose exec api python -m app.cli seed    # demo users, glossary, 5 dummy toolkits, radar + deal history
 ```
 
 Open http://localhost:3000
@@ -80,6 +93,7 @@ Open http://localhost:3000
 |---|---|---|
 | Admin | admin@example.com | admin123 |
 | Account Manager | am@example.com | am123456 |
+| Account Manager (2nd, demo history) | am2@example.com | am234567 |
 | Manager | manager@example.com | manager123 |
 
 Change these passwords before sharing the instance.
@@ -137,6 +151,17 @@ Phase 4 (about 5 minutes, as the AM; the seed adds two demo discovery searches t
     shows *Pitch project* on the radar.
 24. On any project, *Watch this client* opens the same form pre-filled.
 
+Phase 5 (about 5 minutes; the seed adds a second AM and fictional deal history):
+
+25. As the AM, on a confirmed project: rate the research (*Was this research useful?*), then in *Deal outcome*
+    choose *Lost*, reason *Price / commercial terms*, value 2500 → *Save outcome*.
+26. *Open pitch* → generate → rate the deck *No* with a comment. Generate a pitch for another Multifinance client:
+    the *Jobs & LLM log* (admin) shows the lessons block in the solution prompt.
+27. *Dashboard* (AM) shows "My results" only.
+28. Sign in as the **manager** → *Dashboard*: team funnel, AM and product tables, loss reasons, product gaps;
+    click an AM to filter; *Export CSV*.
+29. Sign in as **admin** → *Prompt quality*: ratings and call health per prompt version.
+
 ## Development without Docker
 
 ```bash
@@ -169,7 +194,9 @@ confidentiality filter, slide counts and timing, regeneration, editing, translat
 rules, template (.pptx/.potx) use, official slide images in the appendix and the PPTX/DOCX/PDF files; and for
 Phase 4 the score formula, signal source/figure validation, RSS/Atom parsing and filtering, de-duplication across
 runs, alerts, triage, conversion to a project, the scheduler, failed sources, access rules and the domain filter
-passed to the web search tool.
+passed to the web search tool; and for Phase 5 outcome rules, ratings with prompt versions, lessons reaching the
+prompts without leaking notes or competitors, usage events without content, dashboard figures and scoping, CSV
+export, product gaps, prompt quality and the demo-history seed.
 
 ## Configuration
 

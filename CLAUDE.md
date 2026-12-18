@@ -20,7 +20,7 @@ Bahasa Indonesia (default) or English.
 | 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store, version history | **Done** |
 | 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | **Done** |
 | 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | **Done** |
-| 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Next |
+| 5 Learning & management | Win/loss tagging, output ratings + learning loop, manager dashboard, usage analytics, prompt quality | **Done** |
 
 ## Architecture
 
@@ -28,12 +28,13 @@ Bahasa Indonesia (default) or English.
 frontend/  Next.js 16 (App Router, TS, Tailwind v4). Client components call same-origin /api/*,
            rewritten to the FastAPI backend (next.config.ts, BACKEND_URL baked in at build time).
 backend/   FastAPI + SQLAlchemy 2 + Alembic. One Python package for API and worker.
-  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects, pitch, radar + notifications)
+  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects, pitch, radar + notifications,
+                  learning: outcome, ratings, analytics)
   app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py, glossary.py,
                   embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake),
                   projects/ (workflow, research, mapping, snapshots),
                   pitch/ (context, grounding, generate, render),
-                  radar/ (connectors, run, scoring)
+                  radar/ (connectors, run, scoring), learning.py, usage.py, analytics.py
   app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop (also the radar scheduler)
   alembic/        migrations (one per phase: 0001_phase_1_foundation, …)
 prompts/   Versioned LLM prompt templates (*.md with YAML front-matter). Product team edits these.
@@ -130,6 +131,19 @@ Signals are triaged (new / saved / dismissed) or converted: "Create pitch projec
   create it once: `docker compose exec db createdb -U am am_pitch_test`).
 - See README.md for the non-Docker dev loop.
 
+Data flow (Phase 5): on a confirmed project the AM records the outcome (`open → pitched → won | lost |
+no_decision`, reason category, deal value, optional competitor/note; `PUT /api/projects/{id}/outcome`). The products
+in the pitch are frozen in `outcome_products` at that moment. AMs rate research / solution / deck / script
+("Was this useful?" + optional comment); each rating copies the prompt versions stored with the research
+(`research.prompt_versions`) or draft (`pitch_drafts.prompt_versions`). Learning loop (`services/learning.py`):
+`build_context` adds `lessons` from won/lost projects in the same industry or for the same client (counts, product
+names, reason categories → fixed guidance, plus recent "not useful" comments with competitor names scrubbed) to
+`integrated_solution`, `deck_content` and `pitch_script` (v1.1.0). Free-text outcome notes, values and competitor
+names are never put in prompts. `usage_events` (ids + small enums only) are written by the API at key actions.
+`/api/analytics/overview` computes funnel, outcomes, per-AM, per-product, loss reasons, product gaps, radar
+conversion, weekly usage and rating satisfaction on demand; AMs are always scoped to themselves.
+`/api/analytics/prompts` (admin) joins ratings with LLM-call health per prompt version.
+
 ## Decisions (with reasons)
 
 1. **Postgres job queue instead of Redis/Celery** — one less service on the internal cloud; volume is small.
@@ -168,6 +182,12 @@ Signals are triaged (new / saved / dismissed) or converted: "Create pitch projec
 18. **Score computed in code, not by the model** — explainable (breakdown in the UI), stable between runs, tested.
 19. **The worker is also the scheduler** — no cron service on the internal cloud; `next_run_at` is moved forward
     when a run is queued, and a search never has two queued runs.
+20. **Lessons use categories, not free text** — loss reasons map to fixed guidance, so a deal note such as "lost to
+    X at Rp 2 M" can never leak into a client-facing pitch; only AM rating comments are reused, scrubbed.
+21. **Analytics computed on read from the operational tables** — no reporting store to sync at pilot scale; add
+    materialised views if the dashboard gets slow.
+22. **Ratings tied to prompt versions** — the product team can compare a prompt edit before and after.
+
 
 
 ## Assumptions (chosen defaults; confirm or change)
@@ -206,6 +226,16 @@ Signals are triaged (new / saved / dismissed) or converted: "Create pitch projec
 - Radar access follows projects: AMs see their own searches, managers/admins read all, owner (or admin) changes.
 - New searches default to weekly checks, alert threshold 60, and run immediately.
 - Converting a signal creates a project in Bahasa Indonesia, 30 minutes; the AM can edit details afterwards.
+- Outcomes can be recorded only on confirmed projects; "lost" needs a reason. One outcome per project (the latest
+  wins); deal value is in IDR, entered in millions in the UI.
+- Lessons come from up to 50 earlier won/lost projects in the same industry (case-insensitive exact match) or
+  for the same client, all AMs together. No time decay yet.
+- Managers and admins see all AMs; an AM sees only their own dashboard ("My results"). Deal values and
+  competitor notes are internal and never appear in outputs.
+- The funnel counts each stage on its own (a deal pitched with an outside deck still counts as pitched).
+- Usage analytics store no content and no IP/user-agent; retention is unlimited for now.
+- `python -m app.cli seed` adds a second demo AM and 9 fictional closed/open deals ("[Demo history]") so the
+  dashboard is not empty.
 - TEI image tag `cpu-1.8` could not be verified from the build environment; override with `TEI_IMAGE` if needed.
 - Pitch generation needs a confirmed project. Reopening and re-confirming marks existing drafts "outdated"
   (they stay viewable); the AM regenerates when ready.

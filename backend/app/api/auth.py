@@ -7,6 +7,7 @@ from app.db import get_db
 from app.models import User
 from app.schemas import LoginIn, UserOut
 from app.security import COOKIE_NAME, create_token, get_current_user, verify_password
+from app.services.usage import track_now
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -21,6 +22,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
         COOKIE_NAME, create_token(user), httponly=True, samesite="lax", secure=s.cookie_secure,
         max_age=s.jwt_expire_minutes * 60, path="/",
     )
+    track_now(db, user.id, "login")
     return user
 
 

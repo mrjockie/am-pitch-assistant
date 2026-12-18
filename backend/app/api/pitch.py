@@ -16,6 +16,7 @@ from app.services import storage
 from app.services.pitch import generate as gen
 from app.services.pitch.render import render_docx, render_pdf, render_pptx, safe_name
 from app.worker.queue import enqueue
+from app.services.usage import track, track_now
 
 router = APIRouter(prefix="/api/projects/{project_id}/drafts", tags=["pitch"])
 
@@ -38,9 +39,14 @@ def _require_ready(project: PitchProject) -> None:
         raise HTTPException(409, "Confirm the problems and solutions first (the project is not confirmed)")
 
 
+JOB_EVENTS = {gen.GENERATE_JOB: "pitch_generated", gen.REGEN_SLIDE_JOB: "slide_regenerated",
+              gen.REGEN_SCRIPT_JOB: "script_regenerated", gen.TRANSLATE_JOB: "pitch_translated"}
+
+
 def _job(db: Session, project: PitchProject, user: User, job_type: str, payload: dict) -> JobOut:
     job = enqueue(db, job_type, {"project_id": str(project.id), "user_id": str(user.id), **payload},
                   created_by=user.id, project_id=project.id)
+    track(db, user.id, JOB_EVENTS[job_type], project.id)
     db.commit()
     return JobOut.model_validate(job)
 
@@ -100,6 +106,7 @@ def edit_slide(project_id: uuid.UUID, draft_id: uuid.UUID, index: int, body: Sli
         new = gen.edit_slide(db, d, index, body.model_dump(exclude_unset=True), user.id)
     except gen.PitchError as e:
         raise HTTPException(409, str(e))
+    track_now(db, user.id, "slide_edited", project.id)
     return _detail(db, project, new)
 
 
@@ -144,7 +151,8 @@ def restore(project_id: uuid.UUID, draft_id: uuid.UUID, db: Session = Depends(ge
                      reason=f"Restored version {d.version_no}", solution=copy.deepcopy(d.solution),
                      slides=copy.deepcopy(d.slides), script=copy.deepcopy(d.script), passages=copy.deepcopy(d.passages),
                      warnings=list(d.warnings or []), template_id=d.template_id,
-                     based_on_confirmed_at=d.based_on_confirmed_at, created_by=user.id)
+                     based_on_confirmed_at=d.based_on_confirmed_at, created_by=user.id,
+                     prompt_versions=copy.deepcopy(d.prompt_versions))
     db.add(new)
     db.commit()
     return _detail(db, project, new)
@@ -157,6 +165,7 @@ def download(project_id: uuid.UUID, draft_id: uuid.UUID, fmt: str, db: Session =
     d = _draft(db, project, draft_id)
     if fmt not in MIME:
         raise HTTPException(404, "Format must be pptx, docx or pdf")
+    track_now(db, user.id, "pitch_downloaded", project.id, format=fmt, language=d.language)
     data = {"language": d.language, "solution": d.solution, "slides": d.slides, "script": d.script}
     if fmt == "pptx":
         tmpl = db.get(DeckTemplate, d.template_id) if d.template_id else None

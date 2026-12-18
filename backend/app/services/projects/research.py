@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
 from app.models import ClientFeedback, PitchProject, ProblemStatement, ProjectStatus as S, ResearchSource
+from app.services.learning import TARGET_PROMPTS, prompt_versions
 from app.services.llm.client import CallContext, get_llm
 from app.services.llm.schemas import ResearchStructured
 from app.services.projects.mapping import map_problems
@@ -195,6 +196,7 @@ def run_research(project_id: uuid.UUID, ctx: CallContext, progress=lambda f, m=N
             "prior_feedback_used": len(feedback),
             "new_problems": added,
             "researched_at": now.isoformat(),
+            "prompt_versions": prompt_versions(TARGET_PROMPTS["research"]),
             "warning": None if len(kept_statements) >= TARGET_PROBLEMS else
                        f"Only {len(kept_statements)} problem statements could be supported by sources.",
         }

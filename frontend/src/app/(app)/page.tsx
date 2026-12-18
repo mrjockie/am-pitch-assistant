@@ -11,7 +11,7 @@ const ROADMAP = [
   { phase: "Phase 2", title: "Research & confirmation", desc: "Pitch projects, problem statements with sources, solution mapping", done: true },
   { phase: "Phase 3", title: "Tailored solution & outputs", desc: "Integrated solution, PPTX deck, pitching script, ID/EN", done: true },
   { phase: "Phase 4", title: "Opportunity radar", desc: "Tenders and public signals per client and by keyword, scored, with alerts", done: true },
-  { phase: "Phase 5", title: "Learning & management", desc: "Feedback loop, manager dashboard, win/loss" },
+  { phase: "Phase 5", title: "Learning & management", desc: "Win/loss, ratings that improve later pitches, dashboard, usage", done: true },
 ];
 
 export default function HomePage() {

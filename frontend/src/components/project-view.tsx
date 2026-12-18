@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProblemCard, SourceRefs, decisionLabel } from "@/components/problem-card";
 import { ProjectStatusBadge } from "@/components/project-status";
+import { OutcomeCard } from "@/components/outcome-card";
 import { RadarSearchForm } from "@/components/radar-search-form";
+import { RateOutput } from "@/components/rate-output";
 import { Badge, Button, Card, CardHeader, ErrorNote, Input, Modal, ProgressBar, Spinner, Textarea } from "@/components/ui";
 import { api, formatDate, type ProjectDetail, type Snapshot, type Source, type Toolkit } from "@/lib/api";
 
@@ -241,6 +243,7 @@ export function ProjectView({ id }: { id: string }) {
       <HistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} project={project} onRestored={load} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} project={project} onSaved={load} />
       {!editable && project.status === "confirmed" && <ConfirmedSummary project={project} />}
+      {project.status === "confirmed" && <OutcomeCard project={project} onSaved={setProject} />}
       <Modal open={watchOpen} onClose={() => setWatchOpen(false)} title="Watch this client on the opportunity radar">
         <RadarSearchForm
           initial={{ mode: "client", client_name: project.client_name, industry: project.industry ?? undefined }}
@@ -315,6 +318,9 @@ function ResearchSummary({ project, sources }: { project: ProjectDetail; sources
             )}
           </div>
         )}
+      </div>
+      <div className="border-t border-slate-100 px-5 py-3">
+        <RateOutput projectId={project.id} target="research" />
       </div>
     </Card>
   );

@@ -24,6 +24,7 @@ from app.schemas import (
 from app.security import require_any
 from app.services.llm.schemas import SIGNAL_TYPES
 from app.services.projects import workflow as wf
+from app.services.usage import track
 from app.services.radar.run import RADAR_JOB, enqueue_run, next_run
 
 router = APIRouter(prefix="/api/radar", tags=["radar"])
@@ -108,6 +109,7 @@ def create_search(body: RadarSearchIn, db: Session = Depends(get_db), user: User
     )
     db.add(s)
     db.flush()
+    track(db, user.id, "radar_search_created", mode=s.mode)
     if body.run_now:
         enqueue_run(db, s, user.id)
     db.commit()
@@ -151,6 +153,7 @@ def delete_search(search_id: uuid.UUID, db: Session = Depends(get_db), user: Use
 def run_search_now(search_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_any)):
     s = _load(db, search_id, user, write=True)
     enqueue_run(db, s, user.id)
+    track(db, user.id, "radar_run")
     db.commit()
     return _out(db, s, user)
 
@@ -200,6 +203,7 @@ def convert_signal(signal_id: uuid.UUID, body: SignalConvertIn, db: Session = De
     db.add(project)
     db.flush()
     sig.status, sig.project_id = "converted", project.id
+    track(db, user.id, "signal_converted", project.id, signal_type=sig.signal_type)
     if body.start_research:
         db.refresh(project)
         _start_research(db, project, user)

@@ -8,6 +8,7 @@ from app.security import require_any
 from app.services.llm.client import LLMError
 from app.services.qa import ask
 from app.services.search import SearchFilters, SearchHit, search
+from app.services.usage import track_now
 
 router = APIRouter(prefix="/api/kb", tags=["knowledge base"])
 
@@ -40,6 +41,7 @@ def kb_ask(body: SearchIn, db: Session = Depends(get_db), user: User = Depends(r
         if type(e).__module__.startswith("anthropic"):
             raise HTTPException(502, f"Claude API error: {type(e).__name__}. Check ANTHROPIC_API_KEY and network access.")
         raise
+    track_now(db, user.id, "kb_question", answered=r.answer_found)
     return AskOut(
         answer_found=r.answer_found, answer=r.answer, citations=[_hit(h) for h in r.citations],
         passages=[_hit(h) for h in r.passages], dropped_citations=r.dropped_citations,
