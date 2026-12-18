@@ -74,6 +74,8 @@ services:
   web:
     build:
       context: frontend
+      additional_contexts:
+        corp_ca: ./deploy/ca   # optional corporate root CA(s), see deploy/ca/README.md
       args:
         BACKEND_URL: http://api:8000
     depends_on:

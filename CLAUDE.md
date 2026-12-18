@@ -130,6 +130,9 @@ Signals are triaged (new / saved / dismissed) or converted: "Create pitch projec
 - Tests: `docker compose up -d db` then `cd backend && pytest` (creates/uses database `am_pitch_test`;
   create it once: `docker compose exec db createdb -U am am_pitch_test`).
 - See README.md for the non-Docker dev loop.
+- Production (internal server, HTTPS): DEPLOYMENT.md → `make prod-up`, `make prod-user`, `make prod-backup`.
+  Tested here: image build, HTTPS + redirect, headers, docs off, secure cookie, throttle, user creation,
+  password change, backup and restore.
 
 Data flow (Phase 5): on a confirmed project the AM records the outcome (`open → pitched → won | lost |
 no_decision`, reason category, deal value, optional competitor/note; `PUT /api/projects/{id}/outcome`). The products
@@ -187,10 +190,23 @@ conversion, weekly usage and rating satisfaction on demand; AMs are always scope
 21. **Analytics computed on read from the operational tables** — no reporting store to sync at pilot scale; add
     materialised views if the dashboard gets slow.
 22. **Ratings tied to prompt versions** — the product team can compare a prompt edit before and after.
+23. **Production = base compose + `docker-compose.prod.yml` + Caddy** — one HTTPS entry point, nothing else
+    published; Caddy because it does TLS (company cert or its own CA) with a 20-line config and no extra tooling.
+24. **Production refuses unsafe defaults** — weak JWT secret or default admin password stops the API; API docs off;
+    secure cookies. Cheaper than a checklist item someone forgets.
+25. **Login throttle in process** (8 failures / 15 min per e-mail and per client IP, IP from Caddy's
+    X-Forwarded-For) — enough for a single-server pilot; move to the database or Redis if the API is scaled out.
+26. **Corporate root CA via `deploy/ca/`** — TLS-inspecting proxies are common in enterprise networks; both images
+    trust any `*.crt` there for builds and for calls to the Claude API.
 
 
 
 ## Assumptions (chosen defaults; confirm or change)
+
+- Go-live: one Linux VM (8 vCPU / 16–32 GB / 100 GB) on the intranet, reached over HTTPS 443 from intranet/VPN only;
+  the Claude API (api.anthropic.com) is the only permanent outbound host and needs Security approval because
+  toolkit passages and client research are sent to it. Users change their own password; no e-mail reset yet
+  (admin sets a new temporary one). Backups: daily pg_dump + file archive, 14 days, copied off the server by ops.
 
 - Pilot scale: ~10–50 AMs, 20–50 toolkits, single server.
 - Auth: email + password, admin-created accounts, no self-signup; JWT 12 h; structured for OIDC later.

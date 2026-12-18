@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { RequireAuth, useAuth } from "@/components/auth";
-import { cx } from "@/components/ui";
+import { Button, ErrorNote, Input, Label, Modal, cx } from "@/components/ui";
 import { api, formatDate, type AppNotification, type Role } from "@/lib/api";
 
 interface NavItem {
@@ -154,16 +154,72 @@ function NotificationBell() {
   );
 }
 
+function PasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const close = () => {
+    setCurrent("");
+    setNext("");
+    setAgain("");
+    setError(null);
+    setDone(false);
+    onClose();
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next !== again) return setError("The new passwords do not match");
+    setBusy(true);
+    setError(null);
+    try {
+      await api.changePassword(current, next);
+      setDone(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} onClose={close} title="Change password">
+      {done ? (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-700">Your password has been changed. Use the new one next time you sign in.</p>
+          <div className="flex justify-end"><Button onClick={close}>Close</Button></div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <div><Label>Current password</Label><Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></div>
+          <div><Label hint="at least 8 characters">New password</Label><Input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required /></div>
+          <div><Label>New password again</Label><Input type="password" autoComplete="new-password" minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} required /></div>
+          <ErrorNote error={error} />
+          <div className="flex justify-end"><Button type="submit" loading={busy}>Change password</Button></div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 function UserBox() {
   const { user, logout } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
   const roleLabel = { admin: "Admin / Product team", am: "Account Manager", manager: "Manager" }[user.role];
   return (
     <div className="border-t border-slate-200 px-4 py-3">
       <p className="truncate text-sm font-medium text-slate-800">{user.name}</p>
       <p className="truncate text-xs text-slate-500">{roleLabel}</p>
-      <button onClick={logout} className="mt-2 text-xs text-slate-500 hover:text-brand-600">
-        Sign out
-      </button>
+      <div className="mt-2 flex gap-3">
+        <button onClick={() => setPwOpen(true)} className="text-xs text-slate-500 hover:text-brand-600">
+          Change password
+        </button>
+        <button onClick={logout} className="text-xs text-slate-500 hover:text-brand-600">
+          Sign out
+        </button>
+      </div>
+      <PasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );
 }

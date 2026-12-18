@@ -726,6 +726,9 @@ export const api = {
   unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
   markNotificationsRead: (ids: string[] = []) => request<{ updated: number }>("/notifications/read", { method: "POST", body: json({ ids }) }),
 
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("/auth/password", { method: "POST", body: json({ current_password, new_password }) }),
+
   // learning & management
   setOutcome: (id: string, body: OutcomeInput) => request<ProjectDetail>(`/projects/${id}/outcome`, { method: "PUT", body: json(body) }),
   outcomeReasons: () => request<{ value: string; label: string }[]>("/outcome-reasons"),

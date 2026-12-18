@@ -1,0 +1,65 @@
+# Production overrides. Use with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# (or simply `make prod-up`). See DEPLOYMENT.md.
+#
+# Differences from local development:
+# - one entry point: the `proxy` service (Caddy) serves HTTPS on 443 and redirects 80; no other port is published;
+# - production checks on (strong JWT_SECRET and admin password required, API docs off, secure cookies);
+# - every service restarts automatically; container logs are rotated.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-prod-env: &prod-env
+  APP_ENV: production
+  COOKIE_SECURE: "true"
+  # Outbound internet only for the Claude API. Set these if the server must use a corporate proxy.
+  HTTPS_PROXY: ${HTTPS_PROXY:-}
+  NO_PROXY: db,api,web,embeddings,proxy,localhost,127.0.0.1
+
+services:
+  db:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *logging
+
+  embeddings:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *logging
+
+  api:
+    restart: unless-stopped
+    ports: !reset []
+    environment: *prod-env
+    logging: *logging
+
+  worker:
+    restart: unless-stopped
+    environment: *prod-env
+    logging: *logging
+
+  web:
+    restart: unless-stopped
+    ports: !reset []
+    logging: *logging
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [web, api]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env (the host name users will open)}
+      TLS: ${TLS:-internal}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/certs:ro
+      - caddy-data:/data
+    logging: *logging
+
+volumes:
+  caddy-data:

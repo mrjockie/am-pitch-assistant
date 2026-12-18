@@ -13,6 +13,12 @@ RUN apt-get update \
 RUN python3 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 
+# Optional corporate root CA(s) for a TLS-inspecting proxy: see deploy/ca/README.md.
+COPY deploy/ca/ /usr/local/share/ca-certificates/corp/
+RUN update-ca-certificates
+ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+
 WORKDIR /app/backend
 COPY backend/requirements.txt .
 RUN pip install -r requirements.txt

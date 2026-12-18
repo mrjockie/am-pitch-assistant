@@ -20,3 +20,27 @@ lint:
 
 build-web:
 	cd frontend && npm run build
+
+# ---------- production (see DEPLOYMENT.md)
+PROD = docker compose -f docker-compose.yml -f docker-compose.prod.yml
+
+prod-up:       ## build and start the production stack (HTTPS on 443)
+	$(PROD) up -d --build
+
+prod-down:
+	$(PROD) down
+
+prod-logs:
+	$(PROD) logs -f --tail=200 api worker proxy
+
+prod-ps:
+	$(PROD) ps
+
+prod-backup:   ## database + uploaded files into ./backups
+	deploy/backup.sh
+
+prod-user:     ## make prod-user EMAIL=a@b.c NAME="Full Name" ROLE=am PASSWORD=...
+	$(PROD) exec api python -m app.cli create-user "$(EMAIL)" "$(NAME)" "$(ROLE)" "$(PASSWORD)"
+
+prod-glossary: ## import the starter bilingual glossary (seed/glossary.csv), without demo data
+	$(PROD) exec api python -m app.cli import-glossary

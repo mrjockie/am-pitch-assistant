@@ -57,6 +57,9 @@ def _database():
 def _clean():
     with get_engine().begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
+    from app.api.auth import reset_throttle
+
+    reset_throttle()
     set_llm(None)
     set_embedder(None)
     yield

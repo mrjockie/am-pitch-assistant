@@ -1,0 +1,36 @@
+# HTTPS front door for the AM Pitch Assistant. The only service published on the server.
+#   APP_DOMAIN  the internal host name, e.g. am-pitch.example.internal
+#   TLS         "internal" (Caddy's own certificate authority: fine for a trial, browsers warn until its root
+#               certificate is trusted) or "/certs/fullchain.pem /certs/privkey.pem" for a company certificate
+#               placed in deploy/certs/.
+{
+	admin off
+}
+
+{$APP_DOMAIN} {
+	tls {$TLS:internal}
+	encode gzip
+
+	# API straight to FastAPI (large toolkit uploads, real client IP for the login throttle).
+	handle /api/* {
+		request_body {
+			max_size 60MB
+		}
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	log {
+		output stdout
+		format console
+	}
+}

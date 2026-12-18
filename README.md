@@ -76,6 +76,12 @@ and decisions.
   filter by AM and period; CSV export. AMs get the same view for their own work ("My results").
 - **Prompt quality (admin)** — ratings, error rate, latency and tokens per prompt version.
 
+## Going live
+
+To run it on an internal server for the admin and Account Managers (HTTPS, real users, backups), follow
+**[DEPLOYMENT.md](DEPLOYMENT.md)**. Short version: fill in `.env` → `make prod-up` → admin signs in, changes password,
+uploads template + toolkits, creates users (`make prod-user …`) → daily `make prod-backup`.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.

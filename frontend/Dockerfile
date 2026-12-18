@@ -1,5 +1,9 @@
 FROM node:22-slim AS build
 WORKDIR /app
+# Optional corporate root CA(s) for a TLS-inspecting proxy (compose context "corp_ca" = deploy/ca).
+COPY --from=corp_ca . /tmp/corp-ca/
+RUN cat /tmp/corp-ca/*.crt > /usr/local/share/corp-ca.pem 2>/dev/null; true
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/corp-ca.pem
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .

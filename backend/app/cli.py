@@ -3,6 +3,7 @@
   python -m app.cli bootstrap            # create the first admin from BOOTSTRAP_ADMIN_* env vars (idempotent)
   python -m app.cli seed [--inline]      # demo users, glossary, and the 5 dummy toolkits
   python -m app.cli create-user EMAIL NAME ROLE PASSWORD
+  python -m app.cli import-glossary      # starter bilingual glossary only (production: no demo users/data)
 """
 from __future__ import annotations
 
@@ -240,11 +241,15 @@ def main(argv: list[str] | None = None) -> None:
     cu.add_argument("name")
     cu.add_argument("role", choices=[r.value for r in Role])
     cu.add_argument("password")
+    sub.add_parser("import-glossary")
     a = p.parse_args(argv)
     if a.cmd == "bootstrap":
         bootstrap()
     elif a.cmd == "seed":
         seed(a.inline)
+    elif a.cmd == "import-glossary":
+        with SessionLocal() as db:
+            print(f"Glossary: {import_seed_glossary(db)} terms added")
     elif a.cmd == "create-user":
         with SessionLocal() as db:
             ok = _upsert_user(db, a.email, a.name, Role(a.role), a.password)
