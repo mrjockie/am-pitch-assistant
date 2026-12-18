@@ -1,0 +1,27 @@
+// One-click demo in GitHub Codespaces: Code → Codespaces → Create codespace.
+// The setup script builds and starts the stack, adds demo data, and opens the app on port 3000.
+// Demo mode (no Claude calls) unless a Codespaces secret ANTHROPIC_API_KEY exists. See .devcontainer/README.md.
+{
+  "name": "AM Pitch Assistant (demo)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "secrets": {
+    "ANTHROPIC_API_KEY": {
+      "description": "Optional. Without it the app runs in offline demo mode with sample answers."
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "AM Pitch Assistant", "onAutoForward": "openBrowser" },
+    "8000": { "label": "API", "onAutoForward": "silent" },
+    "5432": { "label": "Postgres", "onAutoForward": "ignore" }
+  },
+  "customizations": {
+    "codespaces": { "openFiles": [".devcontainer/README.md"] }
+  }
+}

@@ -196,6 +196,9 @@ conversion, weekly usage and rating satisfaction on demand; AMs are always scope
     secure cookies. Cheaper than a checklist item someone forgets.
 25. **Login throttle in process** (8 failures / 15 min per e-mail and per client IP, IP from Caddy's
     X-Forwarded-For) — enough for a single-server pilot; move to the database or Redis if the API is scaled out.
+27. **Codespaces demo = the normal Docker Compose stack inside Docker-in-Docker** (`.devcontainer/`), not a separate
+    dev setup — what people try is what we deploy. Demo mode (fake LLM, hash embeddings) unless the user's
+    Codespaces secret `ANTHROPIC_API_KEY` exists; the key stays in the environment, never in `.env`.
 26. **Corporate root CA via `deploy/ca/`** — TLS-inspecting proxies are common in enterprise networks; both images
     trust any `*.crt` there for builds and for calls to the Claude API.
 

@@ -76,6 +76,14 @@ and decisions.
   filter by AM and period; CSV export. AMs get the same view for their own work ("My results").
 - **Prompt quality (admin)** — ratings, error rate, latency and tokens per prompt version.
 
+## Try it in GitHub Codespaces (one click)
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/mrjockie/am-pitch-assistant?ref=claude/clever-fermat-37d5vd)
+
+Builds and starts everything with demo data (about 10 minutes the first time), then opens the app on port 3000.
+Offline demo mode unless you add a Codespaces secret `ANTHROPIC_API_KEY`. Fictional data only: a codespace runs
+on GitHub's cloud, not on the Telkomsel network. Details: [.devcontainer/README.md](.devcontainer/README.md).
+
 ## Going live
 
 To run it on an internal server for the admin and Account Managers (HTTPS, real users, backups), follow
