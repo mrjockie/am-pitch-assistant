@@ -1,0 +1,120 @@
+"""Admin command line.
+
+  python -m app.cli bootstrap            # create the first admin from BOOTSTRAP_ADMIN_* env vars (idempotent)
+  python -m app.cli seed [--inline]      # demo users, glossary, and the 5 dummy toolkits
+  python -m app.cli create-user EMAIL NAME ROLE PASSWORD
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+from sqlalchemy import func, select
+
+from app.config import REPO_ROOT, get_settings
+from app.db import SessionLocal
+from app.models import GlossaryTerm, Role, Toolkit, User
+from app.security import hash_password
+from app.worker import registry  # noqa: F401
+from app.worker.queue import run_pending
+
+SEED_DIR = REPO_ROOT / "seed"
+
+DEMO_USERS = [
+    ("am@example.com", "Andi Pratama (AM)", Role.am, "am123456"),
+    ("manager@example.com", "Sari Wulandari (Manager)", Role.manager, "manager123"),
+]
+
+SEED_TOOLKITS = [
+    # file, product name, owner, valid_until offset (days) or None
+    ("TelcoScore_Sales_Toolkit_v2.1.pdf", "TelcoScore", "Product - Credit Scoring", 365),
+    ("TelcoScore_Commercial_Model.xlsx", "TelcoScore Commercial Model", "Product - Credit Scoring", 365),
+    ("LokaSight_Sales_Toolkit_2026.pptx", "LokaSight", "Product - Location Insight", 365),
+    ("VeriFi_Identity_Toolkit.docx", "VeriFi Identity", "Product - Identity & Fraud", None),
+    ("SMSBank_Connect_Toolkit_2026.pdf", "SMSBank Connect", "Product - DFS", 180),
+]
+
+
+def _upsert_user(db, email: str, name: str, role: Role, password: str) -> bool:
+    if db.scalar(select(User).where(func.lower(User.email) == email.lower())):
+        return False
+    db.add(User(email=email.lower(), name=name, role=role, password_hash=hash_password(password)))
+    return True
+
+
+def bootstrap() -> None:
+    s = get_settings()
+    with SessionLocal() as db:
+        created = _upsert_user(db, s.bootstrap_admin_email, "Administrator", Role.admin, s.bootstrap_admin_password)
+        db.commit()
+    print(f"Admin {s.bootstrap_admin_email}: {'created' if created else 'already exists'}")
+
+
+def seed(inline: bool) -> None:
+    from app.services.ingest.pipeline import create_upload
+
+    bootstrap()
+    with SessionLocal() as db:
+        for email, name, role, pw in DEMO_USERS:
+            if _upsert_user(db, email, name, role, pw):
+                print(f"User {email} ({role.value}) created, password: {pw}")
+        db.commit()
+
+        with open(SEED_DIR / "glossary.csv", encoding="utf-8") as f:
+            n = 0
+            for row in csv.DictReader(f):
+                if not db.scalar(select(GlossaryTerm).where(func.lower(GlossaryTerm.term_en) == row["term_en"].lower())):
+                    db.add(GlossaryTerm(term_en=row["term_en"], term_id=row["term_id"] or row["term_en"],
+                                        keep_as_is=row["keep_as_is"].lower() == "yes", notes=row.get("notes") or None))
+                    n += 1
+            db.commit()
+            print(f"Glossary: {n} terms added")
+
+        admin = db.scalar(select(User).where(User.role == Role.admin).order_by(User.created_at))
+        for filename, product, owner, days in SEED_TOOLKITS:
+            if db.scalar(select(Toolkit).where(Toolkit.product_name == product)):
+                print(f"Toolkit {product}: already exists, skipped")
+                continue
+            data = (SEED_DIR / "toolkits" / filename).read_bytes()
+            create_upload(
+                db, filename=filename, data=data, uploaded_by=admin.id if admin else None, product_name=product,
+                owner=owner, valid_until=date.today() + timedelta(days=days) if days else None,
+            )
+            print(f"Toolkit {product}: uploaded, ingestion queued")
+
+    if inline:
+        n = run_pending()
+        print(f"Processed {n} job(s) inline")
+    else:
+        print("Ingestion jobs are queued; the worker will process them.")
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="app.cli")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("bootstrap")
+    sp = sub.add_parser("seed")
+    sp.add_argument("--inline", action="store_true", help="process ingestion now instead of waiting for the worker")
+    cu = sub.add_parser("create-user")
+    cu.add_argument("email")
+    cu.add_argument("name")
+    cu.add_argument("role", choices=[r.value for r in Role])
+    cu.add_argument("password")
+    a = p.parse_args(argv)
+    if a.cmd == "bootstrap":
+        bootstrap()
+    elif a.cmd == "seed":
+        seed(a.inline)
+    elif a.cmd == "create-user":
+        with SessionLocal() as db:
+            ok = _upsert_user(db, a.email, a.name, Role(a.role), a.password)
+            db.commit()
+        print("created" if ok else "already exists")
+        sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

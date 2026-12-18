@@ -1,0 +1,16 @@
+term_en,term_id,keep_as_is,notes
+API,API,yes,Never translate
+credit scoring,credit scoring,yes,Commonly used as-is in Indonesian banking
+dashboard,dashboard,yes,
+thin-file customer,nasabah thin-file (tanpa riwayat kredit),no,Explain once in brackets
+non-performing loan (NPL),kredit bermasalah (NPL),no,
+account takeover,pengambilalihan akun (account takeover),no,
+location intelligence,location intelligence,yes,
+personal data protection,pelindungan data pribadi,no,Use the term from UU PDP No. 27/2022
+consent,persetujuan (consent),no,
+proof of concept (PoC),proof of concept (PoC),yes,
+use case,use case,yes,
+fraud,fraud,yes,Common in Indonesian banking; 'penipuan' for consumer-facing text
+onboarding,onboarding,yes,
+business impact,dampak bisnis,no,
+key differentiators,keunggulan utama,no,
