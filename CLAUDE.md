@@ -18,8 +18,8 @@ Bahasa Indonesia (default) or English.
 |---|---|---|
 | 1 Foundation | Auth + roles, toolkit upload/ingestion, tagging, versioning/expiry, hybrid search, ask-the-KB, glossary, templates, jobs, LLM audit log | **Done** |
 | 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store, version history | **Done** |
-| 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | Next |
-| 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | Planned |
+| 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | **Done** |
+| 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | Next |
 | 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Planned |
 
 ## Architecture
@@ -28,10 +28,11 @@ Bahasa Indonesia (default) or English.
 frontend/  Next.js 16 (App Router, TS, Tailwind v4). Client components call same-origin /api/*,
            rewritten to the FastAPI backend (next.config.ts, BACKEND_URL baked in at build time).
 backend/   FastAPI + SQLAlchemy 2 + Alembic. One Python package for API and worker.
-  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects)
+  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects, pitch)
   app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py, glossary.py,
                   embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake),
-                  projects/ (workflow, research, mapping, snapshots)
+                  projects/ (workflow, research, mapping, snapshots),
+                  pitch/ (context, grounding, generate, render)
   app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop
   alembic/        migrations (one per phase: 0001_phase_1_foundation, …)
 prompts/   Versioned LLM prompt templates (*.md with YAML front-matter). Product team edits these.
@@ -59,6 +60,18 @@ Status machine in `services/projects/workflow.py`:
 `awaiting_confirmation → researching` (re-run keeps AM-written and decided problems, replaces undecided AI ones).
 Confirm writes `client_feedback` (served / not relevant) used by later research on the same client
 (any decision) and industry (not relevant only). A snapshot is stored after research, confirm and restore.
+
+Data flow (Phase 3): confirmed project → `generate_pitch` job → `pitch/context.py` collects ONLY relevant problems
+(Q#), their external sources (S#, numbered as in the UI) and passages of the selected products (P#: mapping
+citations + 3 extra passages per product for roadmap/impact/privacy). Served / not-relevant problems, competitor
+names, reasons and meeting notes are never put in a context. Then `integrated_solution` → `deck_content`
+(10/12/15 main slides for 15/30/45 min) → `pitch_script`, all strong + structured. `pitch/grounding.py` then
+removes unknown ids, removes components that are not selected products, labels unsupported outcomes as
+assumptions, drops durations without a source, marks uncited %/money figures "to be validated", strips inline
+[P#]-style ids, removes sentences with competitor names / "already served" wording, and reports glossary misses.
+The appendix (official toolkit slide images, external sources with retrieval dates, assumptions) is built in code.
+Each change (regenerate slide, regenerate script part, manual edit, translate, restore) saves a new full
+`pitch_drafts` version; files (PPTX / DOCX / PDF) are rendered on download from the stored JSON.
 
 ## Conventions
 
@@ -125,6 +138,13 @@ Confirm writes `client_feedback` (served / not relevant) used by later research 
     the model. Admins improve cross-language matching by adding glossary terms.
 12. **Products added by hand still carry citations** — the best passages of that toolkit for the problem are
     attached; a product without a searchable toolkit cannot be added.
+13. **Files rendered on download, content stored as JSON versions** — edits and partial regeneration never leave
+    stale files; every change is a new version the AM can restore.
+14. **Deterministic appendix** — official toolkit slides (rendered images), sources and assumptions are assembled
+    in code, so the appendix cannot contain invented content.
+15. **Script PDF via PyMuPDF Story (HTML → PDF)** — no LibreOffice dependency for the script; PPTX stays editable.
+16. **Language switch = translation of the current version** (`translate_draft`, glossary-guided), so the AM's
+    edits are kept; ids and structure are copied from the original in code.
 
 
 ## Assumptions (chosen defaults; confirm or change)
@@ -156,5 +176,16 @@ Confirm writes `client_feedback` (served / not relevant) used by later research 
 - Opportunity radar (Phase 4) starts with web search restricted to procurement/news domains; scrapers are
   pluggable per source later. Alerts are in-app only.
 - TEI image tag `cpu-1.8` could not be verified from the build environment; override with `TEI_IMAGE` if needed.
+- Pitch generation needs a confirmed project. Reopening and re-confirming marks existing drafts "outdated"
+  (they stay viewable); the AM regenerates when ready.
+- Main slide targets: 10 / 12 / 15 slides for 15 / 30 / 45 minutes; the script uses ~85% of the slot for talk time.
+- The script (DOCX/PDF) is an internal AM document; it lists toolkit references but never competitor notes.
+- Only main slides can be edited or regenerated; the appendix is rebuilt automatically each version.
+- Up to 2 official toolkit slide images per product in the appendix (slides cited first); text product slide
+  if no image exists.
+- If no deck template is uploaded, a neutral 16:9 template is used; the seed adds it as "Demo master template
+  (neutral, replace with the official one)". The official Telkomsel master must be uploaded by an admin.
+- In offline mode the "translation" only swaps glossary terms and marks titles [EN]/[ID]; real translation
+  needs the Claude API.
 - Seed data is fictional (products TelcoScore, LokaSight, VeriFi Identity, SMSBank Connect; client
   PT Maju Bersama Finance with example.com sources) to avoid any confusion with real intelligence.

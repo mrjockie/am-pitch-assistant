@@ -55,3 +55,98 @@ class ProblemMapping(BaseModel):
 
 class SolutionMappingOut(BaseModel):
     mappings: list[ProblemMapping] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------ Phase 3: solution, deck, script
+class SolutionComponent(BaseModel):
+    product_name: str = Field(description="Exactly one of the selected product names")
+    role: str = Field(description="What this product does in the integrated solution")
+    problem_ids: list[str] = Field(default_factory=list, description="Problems it addresses, e.g. 'Q1'")
+    passage_ids: list[str] = Field(default_factory=list, description="Toolkit passages supporting the claims, e.g. 'P3'")
+
+
+class ImplementationStep(BaseModel):
+    name: str
+    duration: str | None = Field(default=None, description="Only if a passage states it; otherwise null")
+    activities: list[str] = Field(default_factory=list)
+    passage_ids: list[str] = Field(default_factory=list)
+
+
+class Outcome(BaseModel):
+    text: str
+    problem_ids: list[str] = Field(default_factory=list)
+    passage_ids: list[str] = Field(default_factory=list)
+    is_assumption: bool = Field(description="True if not directly supported by a passage (estimate to validate)")
+
+
+class SolutionGap(BaseModel):
+    problem_id: str
+    note: str
+
+
+class IntegratedSolution(BaseModel):
+    name: str = Field(description="Short name for the integrated solution")
+    headline: str = Field(description="One-sentence value proposition for the persona")
+    summary: str = Field(description="3-4 sentences: how the solution solves the confirmed problems")
+    components: list[SolutionComponent] = Field(default_factory=list)
+    how_it_fits_together: str = Field(description="How the products work together as one solution")
+    implementation: list[ImplementationStep] = Field(default_factory=list)
+    outcomes: list[Outcome] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    gaps: list[SolutionGap] = Field(default_factory=list)
+    next_steps: list[str] = Field(default_factory=list)
+
+
+class SlideDraft(BaseModel):
+    kind: str = Field(description="title, agenda, context, problem, solution, component, roadmap, outcomes, next_steps or closing")
+    title: str
+    subtitle: str | None = None
+    bullets: list[str] = Field(default_factory=list, description="At most 5 short bullets")
+    notes: str = Field(description="Speaker notes: what to say and what to ask on this slide")
+    problem_ids: list[str] = Field(default_factory=list)
+    passage_ids: list[str] = Field(default_factory=list, description="Toolkit passages behind product claims on this slide")
+    source_ids: list[str] = Field(default_factory=list, description="External sources behind client facts, e.g. 'S2'")
+
+
+class DeckContent(BaseModel):
+    slides: list[SlideDraft] = Field(default_factory=list)
+
+
+class ScriptSection(BaseModel):
+    slide_no: int
+    title: str
+    minutes: float
+    talk_track: str = Field(description="What the AM says, in natural spoken language")
+    transition: str | None = Field(default=None, description="One sentence leading to the next slide")
+
+
+class Objection(BaseModel):
+    objection: str
+    response: str
+    passage_ids: list[str] = Field(default_factory=list)
+
+
+class PitchScript(BaseModel):
+    opening: str
+    sections: list[ScriptSection] = Field(default_factory=list)
+    discovery_questions: list[str] = Field(default_factory=list)
+    objections: list[Objection] = Field(default_factory=list)
+    closing: str
+
+
+class SlideRegeneration(BaseModel):
+    slide: SlideDraft
+    talk_track: str
+    transition: str | None = None
+
+
+class ScriptPart(BaseModel):
+    text: str | None = Field(default=None, description="For 'opening' or 'closing'")
+    questions: list[str] = Field(default_factory=list, description="For 'discovery_questions'")
+    objections: list[Objection] = Field(default_factory=list, description="For 'objections'")
+
+
+class TranslatedDraft(BaseModel):
+    solution: IntegratedSolution
+    slides: list[SlideDraft]
+    script: PitchScript

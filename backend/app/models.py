@@ -1,4 +1,4 @@
-"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects).
+"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects; Phase 3: pitch drafts).
 
 Later phases add their tables through new Alembic migrations.
 """
@@ -362,4 +362,32 @@ class ClientFeedback(Base):
     served_by: Mapped[str | None] = mapped_column(String(16))
     competitor_name: Mapped[str | None] = mapped_column(String(255))
     reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# =====================================================================================  Phase 3
+class PitchDraft(Base):
+    """One version of the generated pitch: integrated solution + deck content + script.
+
+    Content is stored as validated JSON; PPTX / DOCX / PDF files are rendered from it on download, so manual
+    edits and single-slide regeneration only create a new version, never stale files. The newest version is current.
+    """
+
+    __tablename__ = "pitch_drafts"
+    __table_args__ = (UniqueConstraint("project_id", "version_no"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    version_no: Mapped[int] = mapped_column(Integer)
+    language: Mapped[str] = mapped_column(String(2))  # id | en
+    reason: Mapped[str] = mapped_column(String(255))
+    solution: Mapped[dict] = mapped_column(JSONB)
+    slides: Mapped[list] = mapped_column(JSONB)  # main slides then appendix, see services/pitch/schemas.py
+    script: Mapped[dict] = mapped_column(JSONB)
+    # Passage pool the draft may cite: {"P1": {chunk_id, toolkit_id, product_name, label, excerpt, ...}}
+    passages: Mapped[dict] = mapped_column(JSONB, default=dict)
+    warnings: Mapped[list] = mapped_column(JSONB, default=list)
+    template_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("deck_templates.id", ondelete="SET NULL"))
+    based_on_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

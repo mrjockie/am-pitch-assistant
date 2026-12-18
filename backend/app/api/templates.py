@@ -1,4 +1,3 @@
-import io
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -17,9 +16,9 @@ router = APIRouter(prefix="/api/templates", tags=["templates"])
 
 def inspect_layouts(data: bytes) -> list[dict]:
     """List slide layouts and their placeholders. The deck generator (Phase 3) maps content to layout names."""
-    from pptx import Presentation
+    from app.services.pitch.render import open_template
 
-    prs = Presentation(io.BytesIO(data))
+    prs = open_template(data)
     layouts = []
     for i, layout in enumerate(prs.slide_layouts):
         layouts.append({

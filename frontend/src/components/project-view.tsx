@@ -144,9 +144,13 @@ export function ProjectView({ id }: { id: string }) {
             {relevant.reduce((n, p) => n + p.mappings.filter((m) => m.selected).length, 0)} product mapping(s).
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            Your decisions were saved as feedback, so future research on this client and industry avoids what is already served or not relevant. The integrated
-            solution, deck and pitching script come in Phase 3.
+            Your decisions were saved as feedback, so future research on this client and industry avoids what is already served or not relevant.
           </p>
+          <div className="mt-3">
+            <Link href={`/projects/${project.id}/pitch`}>
+              <Button>Open pitch: solution, deck &amp; script</Button>
+            </Link>
+          </div>
         </Card>
       )}
 

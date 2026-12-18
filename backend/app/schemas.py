@@ -340,3 +340,46 @@ class SnapshotOut(ORM):
     reason: str
     created_at: datetime
     created_by: uuid.UUID | None
+
+
+# ---------- pitch drafts (Phase 3)
+class DraftGenerateIn(BaseModel):
+    language: str | None = Field(default=None, pattern="^(id|en)$")
+
+
+class DraftSummary(ORM):
+    id: uuid.UUID
+    version_no: int
+    language: str
+    reason: str
+    created_at: datetime
+    warning_count: int = 0
+
+
+class DraftDetail(DraftSummary):
+    solution: dict
+    slides: list[dict]
+    script: dict
+    warnings: list[str]
+    passages: dict
+    sources: dict = Field(default_factory=dict)
+    problems: list[dict] = Field(default_factory=list)
+    outdated: bool = False
+    template_name: str | None = None
+    is_current: bool = True
+
+
+class SlideEditIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    subtitle: str | None = Field(default=None, max_length=300)
+    bullets: list[str] | None = Field(default=None, max_length=8)
+    notes: str | None = Field(default=None, max_length=4000)
+    talk_track: str | None = Field(default=None, max_length=8000)
+
+
+class RegenerateIn(BaseModel):
+    instruction: str = Field(default="", max_length=1000)
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(pattern="^(id|en)$")

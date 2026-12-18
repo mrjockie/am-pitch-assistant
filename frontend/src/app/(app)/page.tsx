@@ -9,7 +9,7 @@ import { api, type Toolkit } from "@/lib/api";
 const ROADMAP = [
   { phase: "Phase 1", title: "Knowledge base", desc: "Upload toolkits, tagging, search, ask the knowledge base", done: true },
   { phase: "Phase 2", title: "Research & confirmation", desc: "Pitch projects, problem statements with sources, solution mapping", done: true },
-  { phase: "Phase 3", title: "Tailored solution & outputs", desc: "Integrated solution, PPTX deck, pitching script, ID/EN" },
+  { phase: "Phase 3", title: "Tailored solution & outputs", desc: "Integrated solution, PPTX deck, pitching script, ID/EN", done: true },
   { phase: "Phase 4", title: "Opportunity radar", desc: "Tenders and public signals per client and by keyword" },
   { phase: "Phase 5", title: "Learning & management", desc: "Feedback loop, manager dashboard, win/loss" },
 ];

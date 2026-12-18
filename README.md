@@ -3,7 +3,7 @@
 Sales-enablement tool for Telkomsel Account Managers: from **client name** → validated problem statements →
 one tailored, integrated solution → pitch deck + pitching script, grounded in the official product sales toolkits.
 
-**Current status: Phase 2 (Research & confirmation) done.** See `CLAUDE.md` for the full roadmap, architecture
+**Current status: Phase 3 (Solution & outputs) done.** See `CLAUDE.md` for the full roadmap, architecture
 and decisions.
 
 ## What Phase 1 does
@@ -33,6 +33,22 @@ and decisions.
 - **Learning** — confirmed decisions are stored; the next research on the same client (or industry) avoids what
   is already served or not relevant.
 - **Version history** — snapshots after research and confirmation; restore an earlier version.
+
+## What Phase 3 adds
+
+- **Integrated solution** — one solution built from the confirmed relevant problems and the selected products:
+  components (linked to problems), how they fit together, implementation path, outcomes (from toolkit or clearly
+  labelled assumptions), gaps and next steps.
+- **Pitch deck (PPTX)** — 10/12/15 main slides for a 15/30/45-minute meeting, problem-first storyline, speaker
+  notes, built on the admin's default master template; appendix with official toolkit slides, external sources
+  (with retrieval dates) and assumptions. Citations are shown in the app, never on slides.
+- **Pitching script (DOCX and PDF)** — talk track per slide with timing, opening/closing, discovery questions and
+  objection handling. Internal document for the AM.
+- **Change only what you need** — edit a slide, regenerate one slide with an instruction, or regenerate one
+  script part; each change is a new version you can restore.
+- **ID/EN switch** — translate the current version using the glossary; checks flag glossary terms not used.
+- **Safety checks** — competitor names and "already served" notes are removed; uncited figures are marked
+  "to be validated"; invented products and citations are removed. The checks are listed on each version.
 
 ## Quick start (Docker)
 
@@ -87,6 +103,16 @@ Phase 2 (about 10 minutes, as the AM):
     (feedback learned from step 10).
 13. Sign in as the **manager**: all projects are visible read-only.
 
+Phase 3 (about 10 minutes, as the AM, continuing from step 11):
+
+14. On the confirmed project click *Open pitch* → *Generate pitch* (Bahasa Indonesia). Review the *Slides* tab:
+    12 main slides + appendix (official LokaSight slides, sources, assumptions); open *Show sources* on a slide.
+15. *Regenerate* slide 2 with "make it shorter"; *Edit* the title slide; see v2 and v3 in the version list.
+16. *Pitching script* tab: timing per slide, discovery questions, objections; regenerate the opening.
+17. *Switch to English* → a translated version v4/v5.
+18. Download the deck (PPTX) and the script (DOCX, PDF). The competitor named in Phase 2 appears nowhere.
+19. Admin → *Deck templates*: upload the official master (.pptx or .potx) and make it the default; regenerate.
+
 ## Development without Docker
 
 ```bash
@@ -114,7 +140,9 @@ Tests run offline (fake LLM, hash embeddings) and cover parsing of all four form
 ingestion and versioning, expiry/retirement filters, hybrid search, citation validation, the job queue,
 glossary and templates; and for Phase 2 the project state machine, decision rules, source validation
 (no invented sources), mapping citation validation, gaps, feedback reuse, re-runs, access rules, snapshots and the
-web-search pause/resume loop (with a mocked SDK).
+web-search pause/resume loop (with a mocked SDK); and for Phase 3 the solution/deck/script grounding checks,
+confidentiality filter, slide counts and timing, regeneration, editing, translation, version restore, access
+rules, template (.pptx/.potx) use, official slide images in the appendix and the PPTX/DOCX/PDF files.
 
 ## Configuration
 

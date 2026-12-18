@@ -230,6 +230,15 @@ DEFAULT_HANDLERS: dict[str, Callable[[dict[str, Any]], dict]] = {
 }
 
 
+def _register_phase3() -> None:
+    from app.services.llm.fake_pitch import HANDLERS
+
+    DEFAULT_HANDLERS.update(HANDLERS)
+
+
+_register_phase3()
+
+
 class FakeProvider:
     def __init__(self, overrides: dict[str, Any] | None = None):
         self.overrides = overrides or {}

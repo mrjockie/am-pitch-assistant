@@ -295,6 +295,87 @@ export interface Snapshot {
   created_by: string | null;
 }
 
+// ---------- pitch drafts (Phase 3)
+export interface DraftSlide {
+  section: "main" | "appendix";
+  kind: string;
+  title: string;
+  subtitle?: string | null;
+  bullets: string[];
+  notes: string;
+  problem_ids: string[];
+  passage_ids: string[];
+  source_ids: string[];
+  image_asset_id?: string;
+}
+
+export interface Passage {
+  chunk_id: string;
+  toolkit_id: string;
+  product_name: string;
+  label: string;
+  text: string;
+}
+
+export interface ScriptSection {
+  slide_no: number;
+  title: string;
+  minutes: number;
+  talk_track: string;
+  transition: string | null;
+}
+
+export interface Objection {
+  objection: string;
+  response: string;
+  passage_ids: string[];
+}
+
+export interface PitchScript {
+  opening: string;
+  sections: ScriptSection[];
+  discovery_questions: string[];
+  objections: Objection[];
+  closing: string;
+}
+
+export interface Solution {
+  name: string;
+  headline: string;
+  summary: string;
+  components: { product_name: string; role: string; problem_ids: string[]; passage_ids: string[] }[];
+  how_it_fits_together: string;
+  implementation: { name: string; duration: string | null; activities: string[]; passage_ids: string[] }[];
+  outcomes: { text: string; problem_ids: string[]; passage_ids: string[]; is_assumption: boolean }[];
+  assumptions: string[];
+  gaps: { problem_id: string; note: string }[];
+  next_steps: string[];
+}
+
+export interface DraftSummary {
+  id: string;
+  version_no: number;
+  language: "id" | "en";
+  reason: string;
+  created_at: string;
+  warning_count: number;
+}
+
+export interface Draft extends DraftSummary {
+  solution: Solution;
+  slides: DraftSlide[];
+  script: PitchScript;
+  warnings: string[];
+  passages: Record<string, Passage>;
+  sources: Record<string, { url: string; title: string | null; publisher: string | null; retrieved_at: string }>;
+  problems: { qid: string; statement: string }[];
+  outdated: boolean;
+  template_name: string | null;
+  is_current: boolean;
+}
+
+export type ScriptPart = "opening" | "closing" | "discovery_questions" | "objections";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -405,6 +486,23 @@ export const api = {
   snapshots: (id: string) => request<Snapshot[]>(`/projects/${id}/snapshots`),
   restoreSnapshot: (id: string, snapshotId: string) =>
     request<ProjectDetail>(`/projects/${id}/snapshots/${snapshotId}/restore`, { method: "POST" }),
+
+  // pitch drafts
+  drafts: (projectId: string) => request<DraftSummary[]>(`/projects/${projectId}/drafts`),
+  currentDraft: (projectId: string) => request<Draft>(`/projects/${projectId}/drafts/current`),
+  draft: (projectId: string, draftId: string) => request<Draft>(`/projects/${projectId}/drafts/${draftId}`),
+  generateDraft: (projectId: string, language?: "id" | "en") =>
+    request<Job>(`/projects/${projectId}/drafts`, { method: "POST", body: json({ language }) }),
+  editSlide: (projectId: string, draftId: string, index: number, body: Partial<{ title: string; bullets: string[]; notes: string; talk_track: string }>) =>
+    request<Draft>(`/projects/${projectId}/drafts/${draftId}/slides/${index}`, { method: "PATCH", body: json(body) }),
+  regenerateSlide: (projectId: string, draftId: string, index: number, instruction: string) =>
+    request<Job>(`/projects/${projectId}/drafts/${draftId}/slides/${index}/regenerate`, { method: "POST", body: json({ instruction }) }),
+  regenerateScript: (projectId: string, draftId: string, part: ScriptPart, instruction: string) =>
+    request<Job>(`/projects/${projectId}/drafts/${draftId}/script/${part}/regenerate`, { method: "POST", body: json({ instruction }) }),
+  translateDraft: (projectId: string, draftId: string, language: "id" | "en") =>
+    request<Job>(`/projects/${projectId}/drafts/${draftId}/translate`, { method: "POST", body: json({ language }) }),
+  restoreDraft: (projectId: string, draftId: string) => request<Draft>(`/projects/${projectId}/drafts/${draftId}/restore`, { method: "POST" }),
+  draftDownloadUrl: (projectId: string, draftId: string, fmt: "pptx" | "docx" | "pdf") => `/api/projects/${projectId}/drafts/${draftId}/download/${fmt}`,
 
   // jobs / audit / system
   job: (id: string) => request<Job>(`/jobs/${id}`),

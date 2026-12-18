@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 
 from app.config import REPO_ROOT, get_settings
 from app.db import SessionLocal
-from app.models import GlossaryTerm, Role, Toolkit, User
+from app.models import DeckTemplate, GlossaryTerm, Role, Toolkit, User
 from app.security import hash_password
 from app.worker import registry  # noqa: F401
 from app.worker.queue import run_pending
@@ -90,6 +90,18 @@ def seed(inline: bool) -> None:
                 owner=owner, valid_until=date.today() + timedelta(days=days) if days else None,
             )
             print(f"Toolkit {product}: uploaded, ingestion queued")
+
+        if not db.scalar(select(DeckTemplate.id).limit(1)):
+            from app.api.templates import inspect_layouts
+            from app.services import storage
+            from app.services.pitch.render import neutral_template_bytes
+
+            data = neutral_template_bytes()
+            key = storage.put_bytes("templates/demo/Demo_Master_Template.pptx", data)
+            db.add(DeckTemplate(name="Demo master template (neutral, replace with the official one)", file_path=key,
+                                layouts=inspect_layouts(data), is_default=True, uploaded_by=admin.id if admin else None))
+            db.commit()
+            print("Deck template: neutral demo master added as default")
 
     if inline:
         n = run_pending()
