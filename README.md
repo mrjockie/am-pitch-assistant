@@ -84,6 +84,19 @@ Builds and starts everything with demo data (about 10 minutes the first time), t
 Offline demo mode unless you add a Codespaces secret `ANTHROPIC_API_KEY`. Fictional data only: a codespace runs
 on GitHub's cloud, not on the Telkomsel network. Details: [.devcontainer/README.md](.devcontainer/README.md).
 
+## Run it on a Windows laptop
+
+Install **Docker Desktop** (WSL 2 backend) and **Git for Windows**, then in **Git Bash**:
+
+```bash
+git clone -b claude/clever-fermat-37d5vd https://github.com/mrjockie/am-pitch-assistant.git
+cd am-pitch-assistant
+bash .devcontainer/setup.sh      # same script as Codespaces: demo .env, build, start, demo data
+```
+
+Open http://localhost:3000. Stop with `docker compose stop`, start again with `docker compose up -d`.
+Step-by-step guide with troubleshooting: [WINDOWS.md](WINDOWS.md).
+
 ## Going live
 
 To run it on an internal server for the admin and Account Managers (HTTPS, real users, backups), follow

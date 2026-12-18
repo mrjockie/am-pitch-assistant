@@ -1,0 +1,12 @@
+# Keep Unix line endings on every OS. On Windows, Git would otherwise convert to CRLF and the shell scripts
+# (and .env files) would break inside the Linux containers.
+* text=auto eol=lf
+*.sh text eol=lf
+*.pdf binary
+*.pptx binary
+*.potx binary
+*.docx binary
+*.xlsx binary
+*.png binary
+*.jpg binary
+*.ico binary
