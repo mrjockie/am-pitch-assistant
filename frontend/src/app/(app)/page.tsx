@@ -8,7 +8,7 @@ import { api, type Toolkit } from "@/lib/api";
 
 const ROADMAP = [
   { phase: "Phase 1", title: "Knowledge base", desc: "Upload toolkits, tagging, search, ask the knowledge base", done: true },
-  { phase: "Phase 2", title: "Research & confirmation", desc: "Pitch projects, problem statements with sources, solution mapping" },
+  { phase: "Phase 2", title: "Research & confirmation", desc: "Pitch projects, problem statements with sources, solution mapping", done: true },
   { phase: "Phase 3", title: "Tailored solution & outputs", desc: "Integrated solution, PPTX deck, pitching script, ID/EN" },
   { phase: "Phase 4", title: "Opportunity radar", desc: "Tenders and public signals per client and by keyword" },
   { phase: "Phase 5", title: "Learning & management", desc: "Feedback loop, manager dashboard, win/loss" },
@@ -40,6 +40,10 @@ export default function HomePage() {
         <Card>
           <CardHeader title="Start here" />
           <div className="space-y-3 px-5 py-4 text-sm">
+            <Link href="/projects/new" className="block rounded-md border border-slate-200 p-3 hover:border-brand-500 hover:bg-brand-50/40">
+              <p className="font-medium">Start a pitch project</p>
+              <p className="text-slate-500">Enter a client name. Get sourced problem statements mapped to our products, then confirm what is relevant.</p>
+            </Link>
             <Link href="/kb" className="block rounded-md border border-slate-200 p-3 hover:border-brand-500 hover:bg-brand-50/40">
               <p className="font-medium">Ask the knowledge base</p>
               <p className="text-slate-500">Ask about any product. Answers cite the toolkit page or slide they come from.</p>

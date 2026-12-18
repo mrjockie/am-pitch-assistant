@@ -14,3 +14,9 @@ fraud,fraud,yes,Common in Indonesian banking; 'penipuan' for consumer-facing tex
 onboarding,onboarding,yes,
 business impact,dampak bisnis,no,
 key differentiators,keunggulan utama,no,
+branch,kantor cabang,no,Branch office of a bank or finance company
+location,lokasi,no,
+population density,kepadatan populasi,no,
+failed transaction,transaksi gagal,no,
+payment reminder,pengingat pembayaran,no,
+collection,penagihan,no,Debt collection

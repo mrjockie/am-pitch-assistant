@@ -53,6 +53,19 @@ def bootstrap() -> None:
     print(f"Admin {s.bootstrap_admin_email}: {'created' if created else 'already exists'}")
 
 
+def import_seed_glossary(db) -> int:
+    """Add seed/glossary.csv terms that do not exist yet. Returns the number added."""
+    n = 0
+    with open(SEED_DIR / "glossary.csv", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if not db.scalar(select(GlossaryTerm).where(func.lower(GlossaryTerm.term_en) == row["term_en"].lower())):
+                db.add(GlossaryTerm(term_en=row["term_en"], term_id=row["term_id"] or row["term_en"],
+                                    keep_as_is=row["keep_as_is"].lower() == "yes", notes=row.get("notes") or None))
+                n += 1
+    db.commit()
+    return n
+
+
 def seed(inline: bool) -> None:
     from app.services.ingest.pipeline import create_upload
 
@@ -63,15 +76,8 @@ def seed(inline: bool) -> None:
                 print(f"User {email} ({role.value}) created, password: {pw}")
         db.commit()
 
-        with open(SEED_DIR / "glossary.csv", encoding="utf-8") as f:
-            n = 0
-            for row in csv.DictReader(f):
-                if not db.scalar(select(GlossaryTerm).where(func.lower(GlossaryTerm.term_en) == row["term_en"].lower())):
-                    db.add(GlossaryTerm(term_en=row["term_en"], term_id=row["term_id"] or row["term_en"],
-                                        keep_as_is=row["keep_as_is"].lower() == "yes", notes=row.get("notes") or None))
-                    n += 1
-            db.commit()
-            print(f"Glossary: {n} terms added")
+        n = import_seed_glossary(db)
+        print(f"Glossary: {n} terms added")
 
         admin = db.scalar(select(User).where(User.role == Role.admin).order_by(User.created_at))
         for filename, product, owner, days in SEED_TOOLKITS:

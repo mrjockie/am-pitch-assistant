@@ -20,7 +20,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Home", roles: ["admin", "am", "manager"] },
       { href: "/kb", label: "Ask the knowledge base", roles: ["admin", "am", "manager"] },
-      { href: "#", label: "Pitch projects", roles: ["admin", "am", "manager"], soon: "Phase 2" },
+      { href: "/projects", label: "Pitch projects", roles: ["admin", "am", "manager"] },
       { href: "#", label: "Opportunity radar", roles: ["admin", "am", "manager"], soon: "Phase 4" },
     ],
   },

@@ -17,8 +17,8 @@ Bahasa Indonesia (default) or English.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 Foundation | Auth + roles, toolkit upload/ingestion, tagging, versioning/expiry, hybrid search, ask-the-KB, glossary, templates, jobs, LLM audit log | **Done** |
-| 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store | Next |
-| 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | Planned |
+| 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store, version history | **Done** |
+| 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | Next |
 | 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | Planned |
 | 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Planned |
 
@@ -28,13 +28,15 @@ Bahasa Indonesia (default) or English.
 frontend/  Next.js 16 (App Router, TS, Tailwind v4). Client components call same-origin /api/*,
            rewritten to the FastAPI backend (next.config.ts, BACKEND_URL baked in at build time).
 backend/   FastAPI + SQLAlchemy 2 + Alembic. One Python package for API and worker.
-  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin)
-  app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py,
-                  embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake)
+  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects)
+  app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py, glossary.py,
+                  embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake),
+                  projects/ (workflow, research, mapping, snapshots)
   app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop
   alembic/        migrations (one per phase: 0001_phase_1_foundation, …)
 prompts/   Versioned LLM prompt templates (*.md with YAML front-matter). Product team edits these.
-seed/      Fictional demo toolkits (+ generate_seed.py), glossary.csv. ALL DUMMY DATA.
+seed/      Fictional demo toolkits (+ generate_seed.py), glossary.csv, clients/*.json (canned offline research
+           for the fictional client PT Maju Bersama Finance). ALL DUMMY DATA.
 docker-compose.yml  db (pgvector), embeddings (TEI bge-m3, profile "tei"), api, worker, web
 ```
 
@@ -42,12 +44,29 @@ Data flow (Phase 1): upload → `toolkit_versions` row + file in storage → `in
 parse (page/slide/sheet/heading kept) → chunk (never crosses a location) → embed (`Product:/Section:` header
 + text) → slide PNGs via LibreOffice → tag suggestion (fast model) → publish (new version current, old archived).
 
+Data flow (Phase 2): create project → `research_project` job →
+1. `client_research` (strong + server-side `web_search_20260318`, pause_turn resumed ≤5×) → notes; only URLs the
+   search tool actually returned become sources `S1..Sn`, and cited text gets `[S#]` markers
+   (`llm/client.py::build_research_notes`);
+2. `problem_statements` (strong, structured) → overview, industry context, problems citing S-ids;
+3. code validation: unknown S-ids removed, AI problems with no valid source dropped, near-duplicates of earlier
+   "served"/"not relevant" feedback or existing problems dropped (all recorded in `research.dropped`);
+4. `solution_mapping` (strong, structured, ≤6 problems per call): each problem sees only its own retrieved passages
+   (query = statement + persona + industry + glossary translations); product = cited chunk's toolkit; no valid
+   citation → gap. Citations are snapshotted (label + excerpt) so they survive later toolkit versions.
+Status machine in `services/projects/workflow.py`:
+`draft → researching → awaiting_confirmation ⇄ confirmed`, `researching → research_failed → researching`,
+`awaiting_confirmation → researching` (re-run keeps AM-written and decided problems, replaces undecided AI ones).
+Confirm writes `client_feedback` (served / not relevant) used by later research on the same client
+(any decision) and industry (not relevant only). A snapshot is stored after research, confirm and restore.
+
 ## Conventions
 
 - **Grounding is enforced in code, not only in prompts.** LLM citations are validated against the passages
   actually retrieved (`services/qa.py::validate_citations`); an answer that claims to be found without a valid
   citation is withheld. Phase 2/3 generators must follow the same pattern (cite chunk ids from the retrieved set).
-- **Every LLM call goes through `services/llm/client.py::LLMClient.structured`**: versioned prompt file → model
+- **Every LLM call goes through `services/llm/client.py::LLMClient.structured`** (or `.web_research` for
+  web-search prompts): versioned prompt file → model
   by tier (`fast`/`strong` from config) → Pydantic-validated JSON (`messages.parse`) → PII-masked row in `llm_calls`.
   Never call the Anthropic SDK directly elsewhere. New prompt = new `prompts/<name>.md` + schema in `llm/schemas.py`
   + handler in `llm/fake.py` (so tests and offline demos keep working).
@@ -98,6 +117,15 @@ parse (page/slide/sheet/heading kept) → chunk (never crosses a location) → e
 8. **Backend image on Ubuntu 24.04** — LTS base with Python 3.12 and LibreOffice from the same package source.
 9. **Neutral web UI with a red accent; no Telkomsel logo/brand assets copied** — official branding enters via the
    admin-uploaded master template used for decks.
+10. **Two-step research (web-search notes → structured problems) instead of one call** — web-search citations
+    and structured JSON output cannot be combined in one request, and two steps let code check every source id
+    against real search results.
+11. **Glossary-based query expansion for mapping** — toolkits are in ID or EN; full-text search (and the offline
+    embedder) cannot match across languages, so glossary translations are added to mapping queries and shown to
+    the model. Admins improve cross-language matching by adding glossary terms.
+12. **Products added by hand still carry citations** — the best passages of that toolkit for the problem are
+    attached; a product without a searchable toolkit cannot be added.
+
 
 ## Assumptions (chosen defaults; confirm or change)
 
@@ -111,10 +139,22 @@ parse (page/slide/sheet/heading kept) → chunk (never crosses a location) → e
 - Images inside documents are counted and slides rendered, but **no OCR** yet: scanned-image PDFs fail
   ingestion with a clear message.
 - Max upload 50 MB per file.
-- Competitor / "already served" notes (Phase 2) will be visible only to the project's AM, managers and admins,
-  and never on client-facing output.
+- Competitor / "already served" notes are visible only to the project's AM, managers and admins, are labelled
+  "internal" in the UI, and must never reach client-facing output (Phase 3 generators must filter them out).
+- Access: AMs see only their own projects; managers and admins can read all; only the owner (or an admin) edits.
+- Only the client name is required. Industry and persona are optional; research fills the industry if empty.
+- Problems the AM already knows (wizard) or adds later are "From AM", start as Relevant, need no web source,
+  and are mapped to products automatically. AI-suggested problems cannot be deleted, only marked
+  "Not relevant", so the feedback is kept.
+- Confirm needs: every problem decided and at least one Relevant. Relevant problems without a product (gaps)
+  are allowed and will be shown as gaps in Phase 3.
+- Feedback matching across projects uses a normalised client name (lower case, without PT/Tbk/Persero).
+- Research uses up to 8 web searches per run, located in Indonesia (Asia/Jakarta). Target ≥5 problems; if fewer
+  survive the source checks, the UI shows a warning instead of inventing more.
+- In offline mode (`LLM_PROVIDER=fake`) research is canned: the fictional seed client gets its JSON file; any other
+  client gets a generic template whose sources are labelled "Offline demo … (not real research)".
 - Opportunity radar (Phase 4) starts with web search restricted to procurement/news domains; scrapers are
   pluggable per source later. Alerts are in-app only.
 - TEI image tag `cpu-1.8` could not be verified from the build environment; override with `TEI_IMAGE` if needed.
-- Seed data is fictional (products TelcoScore, LokaSight, VeriFi Identity, SMSBank Connect; client for Phase 2
-  will be fictional too) to avoid any confusion with real intelligence.
+- Seed data is fictional (products TelcoScore, LokaSight, VeriFi Identity, SMSBank Connect; client
+  PT Maju Bersama Finance with example.com sources) to avoid any confusion with real intelligence.

@@ -175,6 +175,126 @@ export interface SystemInfo {
   prompts: { name: string; version: string; tier: string; description: string }[];
 }
 
+// ---------- pitch projects (Phase 2)
+export type ProjectStatus = "draft" | "researching" | "research_failed" | "awaiting_confirmation" | "confirmed";
+export type Decision = "pending" | "relevant" | "served" | "not_relevant";
+
+export interface Citation {
+  chunk_id: string;
+  toolkit_version_id: string;
+  version_no: number;
+  filename: string;
+  location: ChunkLocation;
+  label: string;
+  excerpt: string;
+}
+
+export interface Mapping {
+  id: string;
+  toolkit_id: string;
+  product_name: string;
+  rationale: string | null;
+  fit: "strong" | "partial";
+  citations: Citation[];
+  origin: "ai" | "am";
+  selected: boolean;
+}
+
+export interface Problem {
+  id: string;
+  statement: string;
+  original_statement: string | null;
+  evidence: string | null;
+  source_ids: string[];
+  category: "client_specific" | "industry_wide";
+  persona_relevance: string | null;
+  confidence: "high" | "medium" | "low";
+  origin: "ai" | "am";
+  decision: Decision;
+  served_by: "telkomsel" | "competitor" | null;
+  competitor_name: string | null;
+  decision_reason: string | null;
+  rank: number;
+  mapping_status: "pending" | "mapping" | "done" | "failed";
+  gap_note: string | null;
+  mappings: Mapping[];
+}
+
+export interface Source {
+  id: string;
+  ordinal: number;
+  url: string;
+  title: string | null;
+  publisher: string | null;
+  page_age: string | null;
+  retrieved_at: string;
+}
+
+export interface SourcedText {
+  text: string;
+  source_ids: string[];
+}
+
+export interface Research {
+  client_overview?: SourcedText;
+  client_industry?: string | null;
+  industry_context?: SourcedText[];
+  unknowns?: string[];
+  dropped?: { statement: string; reason: string }[];
+  prior_feedback_used?: number;
+  new_problems?: number;
+  researched_at?: string;
+  warning?: string | null;
+}
+
+export interface Project {
+  id: string;
+  owner_id: string;
+  owner_name: string | null;
+  client_name: string;
+  industry: string | null;
+  persona: string | null;
+  meeting_date: string | null;
+  output_language: "id" | "en";
+  pitch_length: number;
+  status: ProjectStatus;
+  created_at: string;
+  updated_at: string;
+  confirmed_at: string | null;
+  problem_count: number;
+}
+
+export interface ProjectDetail extends Project {
+  meeting_notes: string | null;
+  research: Research | null;
+  research_error: string | null;
+  problems: Problem[];
+  sources: Source[];
+  blockers: string[];
+  job: Job | null;
+  can_edit: boolean;
+}
+
+export interface ProjectInput {
+  client_name: string;
+  industry?: string | null;
+  persona?: string | null;
+  meeting_notes?: string | null;
+  meeting_date?: string | null;
+  output_language?: "id" | "en";
+  pitch_length?: number;
+  known_problems?: string[];
+  start_research?: boolean;
+}
+
+export interface Snapshot {
+  id: string;
+  version_no: number;
+  reason: string;
+  created_at: string;
+  created_by: string | null;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -257,6 +377,34 @@ export const api = {
   setDefaultTemplate: (id: string) => request<DeckTemplate>(`/templates/${id}/default`, { method: "POST" }),
   deleteTemplate: (id: string) => request<void>(`/templates/${id}`, { method: "DELETE" }),
   templateDownloadUrl: (id: string) => `/api/templates/${id}/download`,
+
+  // pitch projects
+  projects: (mine = false) => request<Project[]>(`/projects?mine=${mine}`),
+  project: (id: string) => request<ProjectDetail>(`/projects/${id}`),
+  createProject: (body: ProjectInput) => request<ProjectDetail>("/projects", { method: "POST", body: json(body) }),
+  updateProject: (id: string, body: Partial<ProjectInput>) => request<ProjectDetail>(`/projects/${id}`, { method: "PATCH", body: json(body) }),
+  deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: "DELETE" }),
+  startResearch: (id: string) => request<ProjectDetail>(`/projects/${id}/research`, { method: "POST" }),
+  confirmProject: (id: string) => request<ProjectDetail>(`/projects/${id}/confirm`, { method: "POST" }),
+  reopenProject: (id: string) => request<ProjectDetail>(`/projects/${id}/reopen`, { method: "POST" }),
+  addProblem: (id: string, body: { statement: string; evidence?: string }) =>
+    request<Problem>(`/projects/${id}/problems`, { method: "POST", body: json(body) }),
+  updateProblem: (
+    id: string,
+    problemId: string,
+    body: Partial<{ statement: string; decision: Decision; served_by: string | null; competitor_name: string | null; reason: string | null }>,
+  ) => request<Problem>(`/projects/${id}/problems/${problemId}`, { method: "PATCH", body: json(body) }),
+  deleteProblem: (id: string, problemId: string) => request<void>(`/projects/${id}/problems/${problemId}`, { method: "DELETE" }),
+  reorderProblems: (id: string, order: string[]) => request<Problem[]>(`/projects/${id}/problems/reorder`, { method: "POST", body: json({ order }) }),
+  remapProblem: (id: string, problemId: string) => request<Job>(`/projects/${id}/problems/${problemId}/remap`, { method: "POST" }),
+  addMapping: (id: string, problemId: string, body: { toolkit_id: string; rationale?: string }) =>
+    request<Mapping>(`/projects/${id}/problems/${problemId}/mappings`, { method: "POST", body: json(body) }),
+  updateMapping: (id: string, mappingId: string, body: { selected?: boolean; rationale?: string }) =>
+    request<Mapping>(`/projects/${id}/mappings/${mappingId}`, { method: "PATCH", body: json(body) }),
+  deleteMapping: (id: string, mappingId: string) => request<void>(`/projects/${id}/mappings/${mappingId}`, { method: "DELETE" }),
+  snapshots: (id: string) => request<Snapshot[]>(`/projects/${id}/snapshots`),
+  restoreSnapshot: (id: string, snapshotId: string) =>
+    request<ProjectDetail>(`/projects/${id}/snapshots/${snapshotId}/restore`, { method: "POST" }),
 
   // jobs / audit / system
   job: (id: string) => request<Job>(`/jobs/${id}`),

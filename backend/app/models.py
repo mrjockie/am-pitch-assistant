@@ -1,4 +1,4 @@
-"""Database models (Phase 1: users, knowledge base, glossary, templates, jobs, LLM audit log).
+"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects).
 
 Later phases add their tables through new Alembic migrations.
 """
@@ -20,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -221,3 +222,144 @@ class LLMCall(Base):
     tokens_out: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+# =====================================================================================  Phase 2
+class ProjectStatus(str, enum.Enum):
+    """Pitch project workflow. Transitions are enforced in services/projects/workflow.py."""
+
+    draft = "draft"
+    researching = "researching"
+    research_failed = "research_failed"
+    awaiting_confirmation = "awaiting_confirmation"
+    confirmed = "confirmed"
+
+
+class PitchProject(Base):
+    __tablename__ = "pitch_projects"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    client_name: Mapped[str] = mapped_column(String(255))
+    client_name_norm: Mapped[str] = mapped_column(String(255), index=True)
+    industry: Mapped[str | None] = mapped_column(String(128))
+    persona: Mapped[str | None] = mapped_column(String(255))  # job title of the person being met
+    meeting_notes: Mapped[str | None] = mapped_column(Text)
+    meeting_date: Mapped[date | None] = mapped_column(Date)
+    output_language: Mapped[str] = mapped_column(String(2), default="id")  # id | en
+    pitch_length: Mapped[int] = mapped_column(Integer, default=30)  # minutes: 15 | 30 | 45
+    status: Mapped[str] = mapped_column(String(32), default=ProjectStatus.draft.value, index=True)
+    # {"client_overview", "client_industry", "industry_context": [...], "unknowns": [...], "dropped": [...],
+    #  "prior_feedback_used": int, "researched_at": iso}
+    research: Mapped[dict | None] = mapped_column(JSONB)
+    research_error: Mapped[str | None] = mapped_column(Text)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    problems: Mapped[list["ProblemStatement"]] = relationship(
+        back_populates="project", order_by="ProblemStatement.rank", cascade="all, delete-orphan"
+    )
+    sources: Mapped[list["ResearchSource"]] = relationship(
+        back_populates="project", order_by="ResearchSource.ordinal", cascade="all, delete-orphan"
+    )
+
+
+class ResearchSource(Base):
+    """An external page returned by web search during research. Every external fact must cite one."""
+
+    __tablename__ = "research_sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    ordinal: Mapped[int] = mapped_column(Integer)
+    url: Mapped[str] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    publisher: Mapped[str | None] = mapped_column(String(255))
+    page_age: Mapped[str | None] = mapped_column(String(64))  # as reported by the search engine
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped[PitchProject] = relationship(back_populates="sources")
+
+
+class ProblemStatement(Base):
+    __tablename__ = "problem_statements"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    statement: Mapped[str] = mapped_column(Text)
+    original_statement: Mapped[str | None] = mapped_column(Text)  # set when the AM edits the wording
+    evidence: Mapped[str | None] = mapped_column(Text)
+    source_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid), default=list)
+    category: Mapped[str] = mapped_column(String(32))  # client_specific | industry_wide
+    persona_relevance: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[str] = mapped_column(String(8))  # high | medium | low
+    origin: Mapped[str] = mapped_column(String(8))  # ai | am
+    decision: Mapped[str] = mapped_column(String(16), default="pending")  # pending | relevant | served | not_relevant
+    served_by: Mapped[str | None] = mapped_column(String(16))  # telkomsel | competitor
+    competitor_name: Mapped[str | None] = mapped_column(String(255))  # INTERNAL: never on client-facing output
+    decision_reason: Mapped[str | None] = mapped_column(Text)  # INTERNAL
+    rank: Mapped[int] = mapped_column(Integer, default=0)
+    mapping_status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | mapping | done | failed
+    gap_note: Mapped[str | None] = mapped_column(Text)  # set when no product in the KB fits
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    project: Mapped[PitchProject] = relationship(back_populates="problems")
+    mappings: Mapped[list["SolutionMapping"]] = relationship(
+        back_populates="problem", order_by="SolutionMapping.created_at", cascade="all, delete-orphan"
+    )
+
+
+class SolutionMapping(Base):
+    """A product from the knowledge base mapped to one problem, with toolkit citations."""
+
+    __tablename__ = "solution_mappings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    problem_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("problem_statements.id", ondelete="CASCADE"), index=True)
+    toolkit_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("toolkits.id"))
+    product_name: Mapped[str] = mapped_column(String(255))
+    rationale: Mapped[str | None] = mapped_column(Text)
+    fit: Mapped[str] = mapped_column(String(8), default="strong")  # strong | partial
+    # Snapshot of each cited chunk, so the citation survives later toolkit versions:
+    # [{"chunk_id", "toolkit_version_id", "version_no", "filename", "location", "label", "excerpt"}]
+    citations: Mapped[list] = mapped_column(JSONB, default=list)
+    origin: Mapped[str] = mapped_column(String(8), default="ai")  # ai | am
+    selected: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    problem: Mapped[ProblemStatement] = relationship(back_populates="mappings")
+
+
+class ProjectSnapshot(Base):
+    """Full project state at a point in time (version history)."""
+
+    __tablename__ = "project_snapshots"
+    __table_args__ = (UniqueConstraint("project_id", "version_no"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    version_no: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(255))
+    state: Mapped[dict] = mapped_column(JSONB)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClientFeedback(Base):
+    """'Already served' / 'Not relevant' decisions, reused to make later research smarter."""
+
+    __tablename__ = "client_feedback"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pitch_projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    client_name_norm: Mapped[str] = mapped_column(String(255), index=True)
+    industry: Mapped[str | None] = mapped_column(String(128), index=True)
+    statement: Mapped[str] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(String(16))  # served | not_relevant
+    served_by: Mapped[str | None] = mapped_column(String(16))
+    competitor_name: Mapped[str | None] = mapped_column(String(255))
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

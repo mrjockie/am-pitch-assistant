@@ -14,24 +14,6 @@ from app.worker.queue import run_pending
 from tests.conftest import seed_file
 
 
-@pytest.fixture
-def kb():
-    """Ingest the five seed toolkits."""
-    ids = {}
-    with SessionLocal() as db:
-        for name, product in [
-            ("TelcoScore_Sales_Toolkit_v2.1.pdf", "TelcoScore"),
-            ("TelcoScore_Commercial_Model.xlsx", "TelcoScore Commercial Model"),
-            ("LokaSight_Sales_Toolkit_2026.pptx", "LokaSight"),
-            ("VeriFi_Identity_Toolkit.docx", "VeriFi Identity"),
-            ("SMSBank_Connect_Toolkit_2026.pdf", "SMSBank Connect"),
-        ]:
-            t, v, _ = create_upload(db, filename=name, data=seed_file(name), uploaded_by=None, product_name=product)
-            ids[product] = (t.id, v.id)
-    run_pending()
-    return ids
-
-
 def top_product(db, q, **f):
     hits = search(db, q, k=5, filters=SearchFilters(**f))
     return hits[0].product_name if hits else None

@@ -3,7 +3,7 @@
 Sales-enablement tool for Telkomsel Account Managers: from **client name** → validated problem statements →
 one tailored, integrated solution → pitch deck + pitching script, grounded in the official product sales toolkits.
 
-**Current status: Phase 1 (Foundation) — knowledge base.** See `CLAUDE.md` for the full roadmap, architecture
+**Current status: Phase 2 (Research & confirmation) done.** See `CLAUDE.md` for the full roadmap, architecture
 and decisions.
 
 ## What Phase 1 does
@@ -18,6 +18,21 @@ and decisions.
 - **Bilingual glossary** — preferred ID/EN terms (CSV import/export) for consistent language in Phase 3 outputs.
 - **Deck templates** — upload the master template; its layouts are listed for the deck generator (Phase 3).
 - **Jobs & LLM log** — background job status and an audit log of every LLM call, with personal data masked.
+
+## What Phase 2 adds
+
+- **Pitch projects** — start with only a client name (optional: industry, persona/job title, meeting notes,
+  problems you already know, date, output language, pitch length).
+- **Client & industry research** — Claude searches the web, then writes a client overview, industry context and
+  ≥5 problem statements. Each fact shows its source link and retrieval date; problems without a real source are
+  removed automatically (you can see what was removed and why).
+- **Solution mapping** — each problem is mapped to products from the knowledge base with toolkit citations, or
+  marked as a **gap** when no toolkit fits.
+- **Confirmation** — per problem: *Relevant* / *Already served* (by Telkomsel or a named competitor — internal
+  only) / *Not relevant* (optional reason); edit wording, add or remove products, re-order, add your own problems.
+- **Learning** — confirmed decisions are stored; the next research on the same client (or industry) avoids what
+  is already served or not relevant.
+- **Version history** — snapshots after research and confirmation; restore an earlier version.
 
 ## Quick start (Docker)
 
@@ -57,6 +72,21 @@ search is keyword-based; everything else works the same.
 6. *Jobs & LLM log*: see each prompt, its version, the model, latency and tokens (emails/phone numbers masked).
 7. Sign in as the **AM**: admin menus are hidden and admin pages are refused.
 
+Phase 2 (about 10 minutes, as the AM):
+
+8. *Pitch projects* → *New pitch project* → client **PT Maju Bersama Finance** (fictional; persona e.g.
+   "Chief Risk Officer (CRO)") → *Start research*. Progress is shown while the job runs.
+9. Review: client overview and industry context with numbered sources, 7 problem statements with evidence,
+   persona relevance and sources (link + retrieval date); each mapped to products (TelcoScore, VeriFi Identity,
+   LokaSight, SMSBank Connect) with *Show toolkit citations*, and one **gap** (core-system migration).
+10. Decide: mark most *Relevant*; mark the OTP problem *Already served* by a competitor ("Operator B"); mark the
+    core-system problem *Not relevant* with a reason. Edit a wording, move a problem up, add your own problem
+    ("Detect SIM swap before approving high-value loan disbursement") and watch it map to VeriFi Identity.
+11. *Confirm problems & solutions* → *Version history* shows each saved version.
+12. Create a second project for "PT. Maju Bersama Finance Tbk": research now skips the OTP problem
+    (feedback learned from step 10).
+13. Sign in as the **manager**: all projects are visible read-only.
+
 ## Development without Docker
 
 ```bash
@@ -82,7 +112,9 @@ cd backend && pytest
 
 Tests run offline (fake LLM, hash embeddings) and cover parsing of all four formats, chunking, auth and roles,
 ingestion and versioning, expiry/retirement filters, hybrid search, citation validation, the job queue,
-glossary and templates.
+glossary and templates; and for Phase 2 the project state machine, decision rules, source validation
+(no invented sources), mapping citation validation, gaps, feedback reuse, re-runs, access rules, snapshots and the
+web-search pause/resume loop (with a mocked SDK).
 
 ## Configuration
 

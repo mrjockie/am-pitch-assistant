@@ -210,3 +210,133 @@ class LLMCallOut(ORM):
 class LLMCallDetail(LLMCallOut):
     request_redacted: dict
     response_redacted: dict | None
+
+
+# ---------- pitch projects (Phase 2)
+_TEXT = Field(min_length=3, max_length=2000)
+
+
+class ProjectCreate(BaseModel):
+    client_name: str = Field(min_length=2, max_length=255)
+    industry: str | None = Field(default=None, max_length=128)
+    persona: str | None = Field(default=None, max_length=255)
+    meeting_notes: str | None = Field(default=None, max_length=10000)
+    meeting_date: date | None = None
+    output_language: str = Field(default="id", pattern="^(id|en)$")
+    pitch_length: int = Field(default=30)
+    known_problems: list[str] = Field(default_factory=list, max_length=20)
+    start_research: bool = True
+
+
+class ProjectUpdate(BaseModel):
+    client_name: str | None = Field(default=None, min_length=2, max_length=255)
+    industry: str | None = Field(default=None, max_length=128)
+    persona: str | None = Field(default=None, max_length=255)
+    meeting_notes: str | None = Field(default=None, max_length=10000)
+    meeting_date: date | None = None
+    output_language: str | None = Field(default=None, pattern="^(id|en)$")
+    pitch_length: int | None = None
+
+
+class SourceOut(ORM):
+    id: uuid.UUID
+    ordinal: int
+    url: str
+    title: str | None
+    publisher: str | None
+    page_age: str | None
+    retrieved_at: datetime
+
+
+class MappingOut(ORM):
+    id: uuid.UUID
+    toolkit_id: uuid.UUID
+    product_name: str
+    rationale: str | None
+    fit: str
+    citations: list[dict]
+    origin: str
+    selected: bool
+
+
+class ProblemOut(ORM):
+    id: uuid.UUID
+    statement: str
+    original_statement: str | None
+    evidence: str | None
+    source_ids: list[uuid.UUID]
+    category: str
+    persona_relevance: str | None
+    confidence: str
+    origin: str
+    decision: str
+    served_by: str | None
+    competitor_name: str | None
+    decision_reason: str | None
+    rank: int
+    mapping_status: str
+    gap_note: str | None
+    mappings: list[MappingOut]
+
+
+class ProjectOut(ORM):
+    id: uuid.UUID
+    owner_id: uuid.UUID
+    owner_name: str | None = None
+    client_name: str
+    industry: str | None
+    persona: str | None
+    meeting_date: date | None
+    output_language: str
+    pitch_length: int
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    confirmed_at: datetime | None
+    problem_count: int = 0
+
+
+class ProjectDetail(ProjectOut):
+    meeting_notes: str | None
+    research: dict | None
+    research_error: str | None
+    problems: list[ProblemOut]
+    sources: list[SourceOut]
+    blockers: list[str] = Field(default_factory=list)
+    job: JobOut | None = None
+    can_edit: bool = False
+
+
+class ProblemCreate(BaseModel):
+    statement: str = _TEXT
+    evidence: str | None = Field(default=None, max_length=2000)
+
+
+class ProblemUpdate(BaseModel):
+    statement: str | None = Field(default=None, min_length=3, max_length=2000)
+    decision: str | None = Field(default=None, pattern="^(pending|relevant|served|not_relevant)$")
+    served_by: str | None = Field(default=None, pattern="^(telkomsel|competitor)$")
+    competitor_name: str | None = Field(default=None, max_length=255)
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class ReorderIn(BaseModel):
+    order: list[uuid.UUID]
+
+
+class MappingCreate(BaseModel):
+    toolkit_id: uuid.UUID
+    rationale: str | None = Field(default=None, max_length=2000)
+
+
+class MappingUpdate(BaseModel):
+    selected: bool | None = None
+    rationale: str | None = Field(default=None, max_length=2000)
+
+
+class SnapshotOut(ORM):
+    id: uuid.UUID
+    version_no: int
+    reason: str
+    created_at: datetime
+    created_by: uuid.UUID | None

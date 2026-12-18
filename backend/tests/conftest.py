@@ -33,10 +33,12 @@ from app.models import Role, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 from app.services.embeddings import set_embedder  # noqa: E402
 from app.services.llm.client import set_llm  # noqa: E402
+from app.services.ingest.pipeline import create_upload  # noqa: E402
+from app.worker.queue import run_pending  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
 SEED = BACKEND.parent / "seed" / "toolkits"
-TABLES = ["llm_calls", "jobs", "slide_assets", "chunks", "toolkit_versions", "toolkits", "glossary_terms", "deck_templates", "users"]
+TABLES = ["client_feedback", "project_snapshots", "solution_mappings", "problem_statements", "research_sources", "pitch_projects", "llm_calls", "jobs", "slide_assets", "chunks", "toolkit_versions", "toolkits", "glossary_terms", "deck_templates", "users"]
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -109,3 +111,24 @@ def am_client():
 
 def seed_file(name: str) -> bytes:
     return (SEED / name).read_bytes()
+
+
+@pytest.fixture
+def kb():
+    """Ingest the five seed toolkits."""
+    from app.cli import import_seed_glossary
+
+    ids = {}
+    with SessionLocal() as db:
+        import_seed_glossary(db)
+        for name, product in [
+            ("TelcoScore_Sales_Toolkit_v2.1.pdf", "TelcoScore"),
+            ("TelcoScore_Commercial_Model.xlsx", "TelcoScore Commercial Model"),
+            ("LokaSight_Sales_Toolkit_2026.pptx", "LokaSight"),
+            ("VeriFi_Identity_Toolkit.docx", "VeriFi Identity"),
+            ("SMSBank_Connect_Toolkit_2026.pdf", "SMSBank Connect"),
+        ]:
+            t, v, _ = create_upload(db, filename=name, data=seed_file(name), uploaded_by=None, product_name=product)
+            ids[product] = (t.id, v.id)
+    run_pending()
+    return ids

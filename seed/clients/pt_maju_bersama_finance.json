@@ -1,0 +1,32 @@
+{
+  "_comment": "DUMMY DATA - fictional client for demos and offline (LLM_PROVIDER=fake) research only. All facts, figures and URLs are invented; the example.com links do not exist.",
+  "client_name": "PT Maju Bersama Finance",
+  "aliases": ["maju bersama finance", "maju bersama", "mbf"],
+  "industry": "Multifinance",
+  "overview": "PT Maju Bersama Finance (fictional) is a mid-sized multifinance company with about 120 branches in Java and Sumatra. It finances motorcycles and used cars and launched a digital cash-loan app in 2025.",
+  "overview_sources": [1, 2],
+  "industry_context": [
+    {"point": "Multifinance receivables grew in 2026, but credit quality in unsecured and digital cash loans weakened (fictional regulator statistics).", "sources": [3]},
+    {"point": "The regulator asks finance companies to strengthen anti-fraud controls and customer-data protection under UU PDP (fictional summary).", "sources": [4]}
+  ],
+  "sources": [
+    {"id": 1, "url": "https://example.com/maju-bersama/annual-report-2025", "title": "PT Maju Bersama Finance - Annual Report 2025 (fictional)", "publisher": "Maju Bersama Finance (dummy)", "page_age": "2026-04-30"},
+    {"id": 2, "url": "https://example.com/news/maju-bersama-digital-loan-app", "title": "Maju Bersama launches digital cash-loan app (fictional news)", "publisher": "Example Finance News (dummy)", "page_age": "2025-09-12"},
+    {"id": 3, "url": "https://example.com/regulator/multifinance-statistics-2026", "title": "Multifinance industry statistics Q2 2026 (fictional)", "publisher": "Example Regulator (dummy)", "page_age": "2026-08-15"},
+    {"id": 4, "url": "https://example.com/regulator/anti-fraud-circular", "title": "Circular on anti-fraud strategy for finance companies (fictional)", "publisher": "Example Regulator (dummy)", "page_age": "2026-02-01"},
+    {"id": 5, "url": "https://example.com/news/maju-bersama-branch-expansion", "title": "Maju Bersama plans 30 new branches outside Java (fictional news)", "publisher": "Example Business Daily (dummy)", "page_age": "2026-06-20"}
+  ],
+  "problems": [
+    {"statement": "Non-performing loans are rising in the new digital cash-loan portfolio, especially among new-to-credit applicants with no bureau history.", "evidence": "The 2025 annual report shows NPF for the digital cash-loan product above the company average.", "sources": [1, 3], "category": "client_specific", "confidence": "high", "persona_relevance": "Directly affects credit risk targets owned by the CRO / Head of Risk."},
+    {"statement": "Application fraud is increasing in digital onboarding, including applicants using newly activated or recycled mobile numbers.", "evidence": "The company reported higher fraud write-offs after the app launch; the regulator requires stronger anti-fraud controls.", "sources": [2, 4], "category": "client_specific", "confidence": "medium", "persona_relevance": "Fraud losses and regulatory anti-fraud compliance sit with risk leadership."},
+    {"statement": "Manual verification slows loan decisions, so approval takes days and applicants drop out to faster competitors.", "evidence": "News coverage mentions a two-day average approval time for cash loans.", "sources": [2], "category": "client_specific", "confidence": "medium", "persona_relevance": "Slower decisions hurt growth targets while keeping risk under control."},
+    {"statement": "Choosing locations for 30 planned new branches outside Java is difficult without reliable data on population and economic activity.", "evidence": "The company announced 30 new branches outside Java for 2027.", "sources": [5], "category": "client_specific", "confidence": "medium", "persona_relevance": "Indirect for risk leaders; relevant to network-expansion decisions."},
+    {"statement": "OTP and payment-reminder SMS often fail or arrive late, which causes failed transactions and missed instalment reminders.", "evidence": "Customer complaints about OTP delays are cited in app-store reviews summarised in the news article.", "sources": [2], "category": "client_specific", "confidence": "low", "persona_relevance": "Affects collection effectiveness and customer experience."},
+    {"statement": "Customer contact data decays over time (recycled or inactive numbers), which reduces collection reachability and raises cost per contact.", "evidence": "Industry statistics show rising collection costs across multifinance companies.", "sources": [3], "category": "industry_wide", "confidence": "medium", "persona_relevance": "Collection performance is part of the risk function's portfolio quality goals."},
+    {"statement": "Migrating to a new core financing system is creating operational risk during the 2026-2027 transition.", "evidence": "The annual report mentions a multi-year core system replacement.", "sources": [1], "category": "client_specific", "confidence": "low", "persona_relevance": "Operational risk is in the CRO's scope, but this is an IT programme."}
+  ],
+  "unknowns": [
+    "Which credit bureau and scoring vendors the client uses today.",
+    "Whether the client already buys SMS/OTP from an aggregator or another operator."
+  ]
+}
