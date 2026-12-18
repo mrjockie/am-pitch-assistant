@@ -150,3 +150,31 @@ class TranslatedDraft(BaseModel):
     solution: IntegratedSolution
     slides: list[SlideDraft]
     script: PitchScript
+
+
+# ------------------------------------------------------------------ Phase 4: opportunity radar
+SIGNAL_TYPES = ("tender", "regulation", "expansion", "digital_initiative", "news", "hiring")
+
+
+class SignalDraft(BaseModel):
+    source_ids: list[str] = Field(description="Source ids (e.g. 'S3') whose text states this signal")
+    signal_type: str = Field(description="tender, regulation, expansion, digital_initiative, news or hiring")
+    organization: str | None = Field(default=None, description="The organisation the signal is about, as named in the source")
+    title: str = Field(description="Short factual headline of the signal (max ~15 words)")
+    summary: str = Field(description="One or two sentences: what happened and why it could create a need")
+    published_date: str | None = Field(default=None, description="YYYY-MM-DD if the source states it, else null")
+    deadline: str | None = Field(default=None, description="Tender/registration deadline YYYY-MM-DD if the source states it, else null")
+    value: str | None = Field(default=None, description="Budget/contract value exactly as written in the source, else null")
+
+
+class RadarSignalsOut(BaseModel):
+    signals: list[SignalDraft] = Field(default_factory=list)
+
+
+class SignalProductMapping(BaseModel):
+    signal_id: str = Field(description="Signal id, e.g. 'G1'")
+    products: list[ProductMatch] = Field(default_factory=list)
+
+
+class SignalMappingOut(BaseModel):
+    mappings: list[SignalProductMapping] = Field(default_factory=list)

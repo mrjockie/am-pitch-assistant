@@ -103,11 +103,40 @@ def seed(inline: bool) -> None:
             db.commit()
             print("Deck template: neutral demo master added as default")
 
+        seed_radar(db)
+
     if inline:
+        from app.services.radar.run import enqueue_due_searches
+
+        with SessionLocal() as db:
+            enqueue_due_searches(db)
         n = run_pending()
         print(f"Processed {n} job(s) inline")
     else:
         print("Ingestion jobs are queued; the worker will process them.")
+
+
+DEMO_RADAR = [
+    dict(name="Discover: fraud & identity in finance", mode="discovery", keywords="fraud identity verification",
+         industry=None, signal_types=[], schedule="weekly", alert_min_score=60),
+    dict(name="Discover: SMS banking & OTP tenders", mode="discovery", keywords="sms otp notification",
+         industry="Banking", signal_types=["tender"], schedule="daily", alert_min_score=60),
+]
+
+
+def seed_radar(db) -> None:
+    """Two saved demo searches for the demo AM, due now: the worker's scheduler runs them (fictional signals)."""
+    from datetime import datetime, timezone
+
+    from app.models import RadarSearch
+
+    am = db.scalar(select(User).where(User.email == DEMO_USERS[0][0]))
+    if am is None or db.scalar(select(RadarSearch.id).where(RadarSearch.owner_id == am.id).limit(1)):
+        return
+    for spec in DEMO_RADAR:
+        db.add(RadarSearch(owner_id=am.id, next_run_at=datetime.now(timezone.utc), **spec))
+    db.commit()
+    print(f"Radar: {len(DEMO_RADAR)} demo searches added for {am.email} (run by the worker's scheduler)")
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -1,4 +1,5 @@
-"""Worker process: `python -m app.worker.main`. Polls the jobs table and runs handlers."""
+"""Worker process: `python -m app.worker.main`. Polls the jobs table and runs handlers.
+Also acts as the scheduler: every SCHEDULER_INTERVAL_SECONDS it queues radar searches that are due."""
 import logging
 import signal
 import time
@@ -6,6 +7,7 @@ import time
 from app.config import get_settings
 from app.db import SessionLocal
 from app.worker import registry  # noqa: F401  (registers all job handlers)
+from app.services.radar.run import enqueue_due_searches
 from app.worker.queue import claim_next, run_job
 
 log = logging.getLogger("worker")
@@ -22,8 +24,19 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
     poll = get_settings().worker_poll_seconds
+    sched_every = get_settings().scheduler_interval_seconds
+    last_sched = 0.0
     log.info("Worker started")
     while _running:
+        if time.monotonic() - last_sched >= sched_every:
+            last_sched = time.monotonic()
+            try:
+                with SessionLocal() as db:
+                    n = enqueue_due_searches(db)
+                if n:
+                    log.info("Queued %d scheduled radar search(es)", n)
+            except Exception:
+                log.exception("Radar scheduler failed; will retry")
         try:
             with SessionLocal() as db:
                 job = claim_next(db)

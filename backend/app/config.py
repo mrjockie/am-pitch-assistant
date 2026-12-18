@@ -10,6 +10,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+DEFAULT_RADAR_DOMAINS = (
+    "go.id,inaproc.id,lkpp.go.id,ojk.go.id,bi.go.id,bps.go.id,idx.co.id,kontan.co.id,bisnis.com,"
+    "cnbcindonesia.com,katadata.co.id,antaranews.com,kompas.com,tempo.co,thejakartapost.com,dealstreetasia.com"
+)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
@@ -50,6 +56,31 @@ class Settings(BaseSettings):
 
     # --- worker ---
     worker_poll_seconds: float = 1.0
+    scheduler_interval_seconds: float = 60.0   # how often the worker checks for due radar searches
+
+    # --- opportunity radar (Phase 4) ---
+    # connectors to run for every search, comma separated: web_search (Claude web search, restricted to the
+    # domains below) and feeds (RSS/Atom feeds listed in RADAR_FEEDS, e.g. LPSE/procurement or news feeds)
+    # An empty value means "use the default" (never "no restriction"), so an empty env var cannot open the search.
+    radar_connectors: str = ""
+    radar_allowed_domains: str = ""
+    radar_feeds: str = ""            # comma separated RSS/Atom URLs; empty = feeds connector does nothing
+    radar_max_searches: int = 8      # web-search calls per run
+    radar_feed_timeout_seconds: float = 20.0
+
+    @property
+    def radar_domains(self) -> list[str]:
+        raw = self.radar_allowed_domains.strip() or DEFAULT_RADAR_DOMAINS
+        return [d.strip().lower() for d in raw.split(",") if d.strip()]
+
+    @property
+    def radar_feed_urls(self) -> list[str]:
+        return [u.strip() for u in self.radar_feeds.split(",") if u.strip()]
+
+    @property
+    def radar_connector_names(self) -> list[str]:
+        raw = self.radar_connectors.strip() or "web_search,feeds"
+        return [c.strip() for c in raw.split(",") if c.strip()]
 
 
 @lru_cache

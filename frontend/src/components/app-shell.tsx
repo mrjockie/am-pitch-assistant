@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { RequireAuth, useAuth } from "@/components/auth";
 import { cx } from "@/components/ui";
-import type { Role } from "@/lib/api";
+import { api, formatDate, type AppNotification, type Role } from "@/lib/api";
 
 interface NavItem {
   href: string;
@@ -21,7 +21,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/", label: "Home", roles: ["admin", "am", "manager"] },
       { href: "/kb", label: "Ask the knowledge base", roles: ["admin", "am", "manager"] },
       { href: "/projects", label: "Pitch projects", roles: ["admin", "am", "manager"] },
-      { href: "#", label: "Opportunity radar", roles: ["admin", "am", "manager"], soon: "Phase 4" },
+      { href: "/radar", label: "Opportunity radar", roles: ["admin", "am", "manager"] },
     ],
   },
   {
@@ -77,6 +77,81 @@ function NavLinks() {
   );
 }
 
+/** In-app alerts (Phase 4: new high-scoring radar signals). Polls the unread count every 30 seconds. */
+function NotificationBell() {
+  const pathname = usePathname();
+  const [count, setCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<AppNotification[] | null>(null);
+
+  const refresh = useCallback(() => {
+    api.unreadCount().then((r) => setCount(r.count)).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 30000);
+    return () => clearInterval(t);
+  }, [refresh, pathname]);
+
+  const toggle = () => {
+    if (!open) api.notifications().then(setItems).catch(() => setItems([]));
+    setOpen(!open);
+  };
+  const markAll = () => api.markNotificationsRead().then(() => {
+    setCount(0);
+    setItems((xs) => xs?.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })) ?? null);
+  });
+
+  return (
+    <div className="relative border-b border-slate-200 px-3 py-2">
+      <button onClick={toggle} className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-100" aria-label={`Alerts, ${count} unread`}>
+        <span className="flex items-center gap-2">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          Alerts
+        </span>
+        {count > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white">{count}</span>}
+      </button>
+      {open && (
+        <div className="absolute left-full top-0 z-40 ml-2 w-96 rounded-lg border border-slate-200 bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+            <p className="text-sm font-semibold">Alerts</p>
+            <div className="flex gap-3 text-xs">
+              {count > 0 && <button onClick={markAll} className="text-sky-700 hover:underline">Mark all read</button>}
+              <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-600" aria-label="Close alerts">✕</button>
+            </div>
+          </div>
+          <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+            {items === null ? (
+              <li className="px-4 py-3 text-sm text-slate-400">Loading…</li>
+            ) : items.length === 0 ? (
+              <li className="px-4 py-3 text-sm text-slate-500">No alerts yet. Saved radar searches alert you here when they find high-scoring signals.</li>
+            ) : (
+              items.map((n) => (
+                <li key={n.id} className={cx("px-4 py-3", !n.read_at && "bg-sky-50/60")}>
+                  <Link
+                    href={n.link ?? "/radar"}
+                    onClick={() => {
+                      setOpen(false);
+                      if (!n.read_at) api.markNotificationsRead([n.id]).then(refresh);
+                    }}
+                    className="block"
+                  >
+                    <p className="text-sm font-medium text-slate-900">{n.title}</p>
+                    {n.body && <p className="mt-0.5 whitespace-pre-line text-xs text-slate-600">{n.body}</p>}
+                    <p className="mt-1 text-[11px] text-slate-400">{formatDate(n.created_at, true)}</p>
+                  </Link>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function UserBox() {
   const { user, logout } = useAuth();
   const roleLabel = { admin: "Admin / Product team", am: "Account Manager", manager: "Manager" }[user.role];
@@ -105,6 +180,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <Suspense fallback={<div className="flex-1" />}>
+            <NotificationBell />
             <NavLinks />
           </Suspense>
           <UserBox />

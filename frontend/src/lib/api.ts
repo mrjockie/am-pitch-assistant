@@ -376,6 +376,110 @@ export interface Draft extends DraftSummary {
 
 export type ScriptPart = "opening" | "closing" | "discovery_questions" | "objections";
 
+// ---------- opportunity radar (Phase 4)
+export type SignalType = "tender" | "regulation" | "expansion" | "digital_initiative" | "news" | "hiring";
+export type SignalStatus = "new" | "saved" | "dismissed" | "converted";
+export const SIGNAL_TYPES: { value: SignalType; label: string }[] = [
+  { value: "tender", label: "Tender / procurement" },
+  { value: "regulation", label: "Regulation" },
+  { value: "expansion", label: "Expansion" },
+  { value: "digital_initiative", label: "Digital initiative" },
+  { value: "news", label: "Business news" },
+  { value: "hiring", label: "Hiring" },
+];
+
+export interface RadarRunSummary {
+  found: number;
+  new: number;
+  duplicates: number;
+  alerts: number;
+  warnings: string[];
+  connectors: Record<string, { sources?: number; signals?: number; error?: string }>;
+  error: string | null;
+}
+
+export interface RadarSearch {
+  id: string;
+  owner_id: string;
+  owner_name: string | null;
+  name: string;
+  mode: "client" | "discovery";
+  client_name: string | null;
+  keywords: string | null;
+  industry: string | null;
+  signal_types: SignalType[];
+  schedule: "off" | "daily" | "weekly";
+  alert_min_score: number;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_run_summary: RadarRunSummary | null;
+  created_at: string;
+  signal_count: number;
+  new_count: number;
+  top_score: number | null;
+  can_edit: boolean;
+  job: Job | null;
+}
+
+export interface RadarSearchInput {
+  name?: string;
+  mode: "client" | "discovery";
+  client_name?: string;
+  keywords?: string;
+  industry?: string;
+  signal_types: SignalType[];
+  schedule: "off" | "daily" | "weekly";
+  alert_min_score: number;
+  run_now?: boolean;
+}
+
+export interface ScorePart {
+  points: number;
+  max: number;
+  note: string;
+}
+
+export interface SignalProduct {
+  toolkit_id: string;
+  product_name: string;
+  fit: "strong" | "partial";
+  rationale: string | null;
+  citations: Citation[];
+}
+
+export interface RadarSignal {
+  id: string;
+  search_id: string;
+  url: string;
+  source_title: string | null;
+  publisher: string | null;
+  connector: string;
+  signal_type: SignalType;
+  organization: string | null;
+  title: string;
+  summary: string | null;
+  published_date: string | null;
+  deadline: string | null;
+  value_text: string | null;
+  retrieved_at: string;
+  score: number;
+  score_breakdown: { fit: ScorePart; type: ScorePart; recency: ScorePart; deadline: ScorePart; closed: boolean };
+  products: SignalProduct[];
+  status: SignalStatus;
+  project_id: string | null;
+  created_at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -503,6 +607,24 @@ export const api = {
     request<Job>(`/projects/${projectId}/drafts/${draftId}/translate`, { method: "POST", body: json({ language }) }),
   restoreDraft: (projectId: string, draftId: string) => request<Draft>(`/projects/${projectId}/drafts/${draftId}/restore`, { method: "POST" }),
   draftDownloadUrl: (projectId: string, draftId: string, fmt: "pptx" | "docx" | "pdf") => `/api/projects/${projectId}/drafts/${draftId}/download/${fmt}`,
+
+  // opportunity radar
+  radarSearches: (mine = false) => request<RadarSearch[]>(`/radar/searches?mine=${mine}`),
+  radarSearch: (id: string) => request<RadarSearch>(`/radar/searches/${id}`),
+  createRadarSearch: (body: RadarSearchInput) => request<RadarSearch>("/radar/searches", { method: "POST", body: json(body) }),
+  updateRadarSearch: (id: string, body: Partial<RadarSearchInput>) =>
+    request<RadarSearch>(`/radar/searches/${id}`, { method: "PATCH", body: json(body) }),
+  deleteRadarSearch: (id: string) => request<void>(`/radar/searches/${id}`, { method: "DELETE" }),
+  runRadarSearch: (id: string) => request<RadarSearch>(`/radar/searches/${id}/run`, { method: "POST" }),
+  radarSignals: (id: string, status = "", minScore = 0) =>
+    request<RadarSignal[]>(`/radar/searches/${id}/signals?status=${encodeURIComponent(status)}&min_score=${minScore}`),
+  updateSignal: (id: string, status: "new" | "saved" | "dismissed") =>
+    request<RadarSignal>(`/radar/signals/${id}`, { method: "PATCH", body: json({ status }) }),
+  convertSignal: (id: string, body: { client_name?: string; persona?: string }) =>
+    request<ProjectDetail>(`/radar/signals/${id}/convert`, { method: "POST", body: json(body) }),
+  notifications: (unread = false) => request<AppNotification[]>(`/notifications?unread=${unread}`),
+  unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
+  markNotificationsRead: (ids: string[] = []) => request<{ updated: number }>("/notifications/read", { method: "POST", body: json({ ids }) }),
 
   // jobs / audit / system
   job: (id: string) => request<Job>(`/jobs/${id}`),

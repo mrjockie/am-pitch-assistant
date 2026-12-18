@@ -230,10 +230,16 @@ DEFAULT_HANDLERS: dict[str, Callable[[dict[str, Any]], dict]] = {
 }
 
 
+WEB_HANDLERS: dict[str, Callable[[dict[str, Any]], WebResearchResult]] = {}
+
+
 def _register_phase3() -> None:
     from app.services.llm.fake_pitch import HANDLERS
+    from app.services.llm.fake_radar import HANDLERS as RADAR_HANDLERS, WEB_HANDLERS as RADAR_WEB
 
     DEFAULT_HANDLERS.update(HANDLERS)
+    DEFAULT_HANDLERS.update(RADAR_HANDLERS)
+    WEB_HANDLERS.update(RADAR_WEB)
 
 
 _register_phase3()
@@ -252,8 +258,10 @@ class FakeProvider:
         data = handler(variables) if callable(handler) else handler
         return ProviderResult(data=output.model_validate(data), raw={"fake": True}, tokens_in=0, tokens_out=0, model="fake")
 
-    def web_research(self, *, prompt, system, user, model, effort, max_uses, variables) -> WebResearchResult:
-        self.calls.append({"prompt": prompt.name, "variables": variables, "model": model, "web": True})
-        handler = self.overrides.get(prompt.name, fake_web_research)
+    def web_research(self, *, prompt, system, user, model, effort, max_uses, variables,
+                     allowed_domains=None) -> WebResearchResult:
+        self.calls.append({"prompt": prompt.name, "variables": variables, "model": model, "web": True,
+                           "allowed_domains": allowed_domains})
+        handler = self.overrides.get(prompt.name, WEB_HANDLERS.get(prompt.name, fake_web_research))
         result = handler(variables) if callable(handler) else handler
         return result

@@ -383,3 +383,96 @@ class RegenerateIn(BaseModel):
 
 class TranslateIn(BaseModel):
     language: str = Field(pattern="^(id|en)$")
+
+
+# ---------- Phase 4: opportunity radar
+class RadarSearchIn(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    mode: str = Field(default="client", pattern="^(client|discovery)$")
+    client_name: str | None = Field(default=None, max_length=255)
+    keywords: str | None = Field(default=None, max_length=1000)
+    industry: str | None = Field(default=None, max_length=128)
+    signal_types: list[str] = Field(default_factory=list)
+    schedule: str = Field(default="weekly", pattern="^(off|daily|weekly)$")
+    alert_min_score: int = Field(default=60, ge=0, le=100)
+    run_now: bool = True
+
+
+class RadarSearchUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    client_name: str | None = Field(default=None, max_length=255)
+    keywords: str | None = Field(default=None, max_length=1000)
+    industry: str | None = Field(default=None, max_length=128)
+    signal_types: list[str] | None = None
+    schedule: str | None = Field(default=None, pattern="^(off|daily|weekly)$")
+    alert_min_score: int | None = Field(default=None, ge=0, le=100)
+
+
+class RadarSearchOut(ORM):
+    id: uuid.UUID
+    owner_id: uuid.UUID
+    owner_name: str | None = None
+    name: str
+    mode: str
+    client_name: str | None
+    keywords: str | None
+    industry: str | None
+    signal_types: list[str]
+    schedule: str
+    alert_min_score: int
+    next_run_at: datetime | None
+    last_run_at: datetime | None
+    last_run_summary: dict | None
+    created_at: datetime
+    signal_count: int = 0
+    new_count: int = 0
+    top_score: int | None = None
+    can_edit: bool = False
+    job: JobOut | None = None
+
+
+class RadarSignalOut(ORM):
+    id: uuid.UUID
+    search_id: uuid.UUID
+    url: str
+    source_title: str | None
+    publisher: str | None
+    connector: str
+    signal_type: str
+    organization: str | None
+    title: str
+    summary: str | None
+    published_date: date | None
+    deadline: date | None
+    value_text: str | None
+    retrieved_at: datetime
+    score: int
+    score_breakdown: dict
+    products: list
+    status: str
+    project_id: uuid.UUID | None
+    created_at: datetime
+
+
+class SignalUpdate(BaseModel):
+    status: str = Field(pattern="^(new|saved|dismissed)$")
+
+
+class SignalConvertIn(BaseModel):
+    client_name: str | None = Field(default=None, max_length=255)
+    persona: str | None = Field(default=None, max_length=255)
+    start_research: bool = True
+
+
+class NotificationOut(ORM):
+    id: uuid.UUID
+    kind: str
+    title: str
+    body: str | None
+    link: str | None
+    read_at: datetime | None
+    created_at: datetime
+
+
+class NotificationsRead(BaseModel):
+    ids: list[uuid.UUID] = Field(default_factory=list)  # empty = mark all as read

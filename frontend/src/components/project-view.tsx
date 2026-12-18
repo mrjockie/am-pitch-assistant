@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProblemCard, SourceRefs, decisionLabel } from "@/components/problem-card";
 import { ProjectStatusBadge } from "@/components/project-status";
+import { RadarSearchForm } from "@/components/radar-search-form";
 import { Badge, Button, Card, CardHeader, ErrorNote, Input, Modal, ProgressBar, Spinner, Textarea } from "@/components/ui";
 import { api, formatDate, type ProjectDetail, type Snapshot, type Source, type Toolkit } from "@/lib/api";
 
@@ -14,6 +16,8 @@ export function ProjectView({ id }: { id: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
+  const router = useRouter();
 
   const load = useCallback(() => {
     api
@@ -87,6 +91,9 @@ export function ProjectView({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
             Version history
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setWatchOpen(true)} title="Get alerts for tenders and news about this client">
+            Watch this client
           </Button>
           {project.can_edit && project.status !== "researching" && (
             <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
@@ -234,6 +241,12 @@ export function ProjectView({ id }: { id: string }) {
       <HistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} project={project} onRestored={load} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} project={project} onSaved={load} />
       {!editable && project.status === "confirmed" && <ConfirmedSummary project={project} />}
+      <Modal open={watchOpen} onClose={() => setWatchOpen(false)} title="Watch this client on the opportunity radar">
+        <RadarSearchForm
+          initial={{ mode: "client", client_name: project.client_name, industry: project.industry ?? undefined }}
+          onSaved={(s) => router.push(`/radar/${s.id}`)}
+        />
+      </Modal>
     </div>
   );
 }

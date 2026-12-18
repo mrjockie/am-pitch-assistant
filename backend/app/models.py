@@ -1,4 +1,4 @@
-"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects; Phase 3: pitch drafts).
+"""Database models (Phase 1: users, KB, glossary, templates, jobs, LLM audit; Phase 2: pitch projects; Phase 3: pitch drafts; Phase 4: radar).
 
 Later phases add their tables through new Alembic migrations.
 """
@@ -390,4 +390,72 @@ class PitchDraft(Base):
     template_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("deck_templates.id", ondelete="SET NULL"))
     based_on_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# =====================================================================================  Phase 4
+class RadarSearch(Base):
+    """A saved opportunity search: watch one client, or discover organisations by keywords/industry."""
+
+    __tablename__ = "radar_searches"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    mode: Mapped[str] = mapped_column(String(16))  # client | discovery
+    client_name: Mapped[str | None] = mapped_column(String(255))
+    keywords: Mapped[str | None] = mapped_column(Text)
+    industry: Mapped[str | None] = mapped_column(String(128))
+    signal_types: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)  # empty = all
+    schedule: Mapped[str] = mapped_column(String(16), default="off")  # off | daily | weekly
+    alert_min_score: Mapped[int] = mapped_column(Integer, default=60)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_summary: Mapped[dict | None] = mapped_column(JSONB)  # {"found", "new", "dropped": [...], "error"}
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class RadarSignal(Base):
+    """One public signal (tender, news, regulation, …) found by a search, scored against our products."""
+
+    __tablename__ = "radar_signals"
+    __table_args__ = (UniqueConstraint("search_id", "url_hash"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    search_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("radar_searches.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(Text)
+    url_hash: Mapped[str] = mapped_column(String(64))
+    source_title: Mapped[str | None] = mapped_column(Text)
+    publisher: Mapped[str | None] = mapped_column(String(255))
+    connector: Mapped[str] = mapped_column(String(32))  # web_search | offline_demo | …
+    signal_type: Mapped[str] = mapped_column(String(32))  # tender | regulation | expansion | digital_initiative | news | hiring
+    organization: Mapped[str | None] = mapped_column(String(255))
+    title: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    published_date: Mapped[date | None] = mapped_column(Date)
+    deadline: Mapped[date | None] = mapped_column(Date)
+    value_text: Mapped[str | None] = mapped_column(String(255))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    score: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    score_breakdown: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # [{"toolkit_id", "product_name", "fit", "rationale", "citations": [...]}]
+    products: Mapped[list] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)  # new | saved | dismissed | converted
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pitch_projects.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Notification(Base):
+    """In-app alert (Phase 4: new high-scoring radar signals)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(512))
+    body: Mapped[str | None] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(String(512))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

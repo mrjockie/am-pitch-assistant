@@ -38,7 +38,7 @@ from app.worker.queue import run_pending  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
 SEED = BACKEND.parent / "seed" / "toolkits"
-TABLES = ["pitch_drafts", "client_feedback", "project_snapshots", "solution_mappings", "problem_statements", "research_sources", "pitch_projects", "llm_calls", "jobs", "slide_assets", "chunks", "toolkit_versions", "toolkits", "glossary_terms", "deck_templates", "users"]
+TABLES = ["notifications", "radar_signals", "radar_searches", "pitch_drafts", "client_feedback", "project_snapshots", "solution_mappings", "problem_statements", "research_sources", "pitch_projects", "llm_calls", "jobs", "slide_assets", "chunks", "toolkit_versions", "toolkits", "glossary_terms", "deck_templates", "users"]
 
 
 @pytest.fixture(scope="session", autouse=True)

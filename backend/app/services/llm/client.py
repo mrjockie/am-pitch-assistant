@@ -103,7 +103,7 @@ class Provider(Protocol):
 
     def web_research(
         self, *, prompt: PromptTemplate, system: str, user: str, model: str, effort: str, max_uses: int,
-        variables: dict[str, Any],
+        variables: dict[str, Any], allowed_domains: list[str] | None = None,
     ) -> WebResearchResult: ...
 
 
@@ -151,7 +151,8 @@ class AnthropicProvider:
 
     MAX_RESUMES = 5
 
-    def web_research(self, *, prompt, system, user, model, effort, max_uses, variables) -> WebResearchResult:
+    def web_research(self, *, prompt, system, user, model, effort, max_uses, variables,
+                     allowed_domains=None) -> WebResearchResult:
         """Free-text research with Anthropic's server-side web search tool.
 
         Long searches can stop with stop_reason "pause_turn": the paused assistant content is sent back
@@ -163,6 +164,8 @@ class AnthropicProvider:
             "max_uses": max_uses,
             "user_location": {"type": "approximate", "country": "ID", "timezone": "Asia/Jakarta"},
         }]
+        if allowed_domains:
+            tools[0]["allowed_domains"] = list(allowed_domains)
         messages: list[dict[str, Any]] = [{"role": "user", "content": user}]
         container_id: str | None = None
         segments: list[tuple[str, list[str]]] = []
@@ -223,7 +226,7 @@ class LLMClient:
         self.provider = provider
 
     def web_research(self, prompt_name: str, ctx: CallContext | None = None, max_uses: int = 8,
-                     **variables: Any) -> ResearchNotes:
+                     allowed_domains: list[str] | None = None, **variables: Any) -> ResearchNotes:
         """Run a web-search research prompt. Returns notes whose [S#] markers point to real search results."""
         s = get_settings()
         prompt = load_prompt(prompt_name)
@@ -236,7 +239,7 @@ class LLMClient:
         try:
             result = self.provider.web_research(
                 prompt=prompt, system=system, user=user, model=model, effort=effort, max_uses=max_uses,
-                variables=variables,
+                variables=variables, allowed_domains=allowed_domains,
             )
         except LLMRefusal as e:
             log.status, log.error = "refusal", str(e)

@@ -3,7 +3,7 @@
 Sales-enablement tool for Telkomsel Account Managers: from **client name** → validated problem statements →
 one tailored, integrated solution → pitch deck + pitching script, grounded in the official product sales toolkits.
 
-**Current status: Phase 3 (Solution & outputs) done.** See `CLAUDE.md` for the full roadmap, architecture
+**Current status: Phase 4 (Opportunity radar) done.** See `CLAUDE.md` for the full roadmap, architecture
 and decisions.
 
 ## What Phase 1 does
@@ -49,6 +49,19 @@ and decisions.
 - **ID/EN switch** — translate the current version using the glossary; checks flag glossary terms not used.
 - **Safety checks** — competitor names and "already served" notes are removed; uncited figures are marked
   "to be validated"; invented products and citations are removed. The checks are listed on each version.
+
+## What Phase 4 adds
+
+- **Opportunity radar** — saved searches that *watch a client* by name or *discover* organisations by keywords
+  and industry, for tenders/procurement, regulation, expansion, digital initiatives, business news and hiring.
+- **Sources you can check** — web search limited to Indonesian procurement, regulator and business-news domains
+  (configurable), plus optional RSS/Atom feeds. Every signal links to its source with a retrieval date; signals
+  without a real source are dropped, and a deadline or value not found in the source text is removed.
+- **Relevance score (0–100)** — product fit from the knowledge base (with toolkit citations), signal type,
+  recency and deadline; "Why this score?" shows the breakdown. Closed tenders are marked.
+- **Saved searches and alerts** — daily/weekly checks run by the worker; new signals above your threshold
+  create an alert in the sidebar bell. Save, dismiss, or turn a signal into a pitch project in one click
+  (research starts automatically). "Watch this client" on a project creates a client search.
 
 ## Quick start (Docker)
 
@@ -113,6 +126,17 @@ Phase 3 (about 10 minutes, as the AM, continuing from step 11):
 18. Download the deck (PPTX) and the script (DOCX, PDF). The competitor named in Phase 2 appears nowhere.
 19. Admin → *Deck templates*: upload the official master (.pptx or .potx) and make it the default; regenerate.
 
+Phase 4 (about 5 minutes, as the AM; the seed adds two demo discovery searches that the worker runs at start):
+
+20. The sidebar *Alerts* bell shows 2 alerts → open "4 new opportunities — Discover: fraud & identity in finance".
+21. Open *Why this score?* and the toolkit citations on the top signal; *Save* one signal, *Dismiss* another;
+    check the *Saved* and *Dismissed* tabs.
+22. *Opportunity radar* → *New search* → *Watch a client*: **PT Maju Bersama Finance** → *Save and run now*.
+    The top signal is a (fictional) RFP with deadline and value, matched to TelcoScore with a strong fit.
+23. *Create pitch project* on that RFP (persona e.g. CRO) → the project opens and research starts; the signal
+    shows *Pitch project* on the radar.
+24. On any project, *Watch this client* opens the same form pre-filled.
+
 ## Development without Docker
 
 ```bash
@@ -142,7 +166,10 @@ glossary and templates; and for Phase 2 the project state machine, decision rule
 (no invented sources), mapping citation validation, gaps, feedback reuse, re-runs, access rules, snapshots and the
 web-search pause/resume loop (with a mocked SDK); and for Phase 3 the solution/deck/script grounding checks,
 confidentiality filter, slide counts and timing, regeneration, editing, translation, version restore, access
-rules, template (.pptx/.potx) use, official slide images in the appendix and the PPTX/DOCX/PDF files.
+rules, template (.pptx/.potx) use, official slide images in the appendix and the PPTX/DOCX/PDF files; and for
+Phase 4 the score formula, signal source/figure validation, RSS/Atom parsing and filtering, de-duplication across
+runs, alerts, triage, conversion to a project, the scheduler, failed sources, access rules and the domain filter
+passed to the web search tool.
 
 ## Configuration
 
@@ -156,5 +183,9 @@ All settings come from environment variables (see `backend/app/config.py` and `.
 | `EMBEDDINGS_PROVIDER` | `tei` | `tei` (local bge-m3) or `hash` |
 | `JWT_SECRET` | — | required, at least 32 characters |
 | `MAX_UPLOAD_MB` | `50` | upload limit |
+| `RADAR_CONNECTORS` | `web_search,feeds` (if empty) | radar sources to run |
+| `RADAR_ALLOWED_DOMAINS` | Indonesian procurement / regulator / news list (if empty) | domains the radar web search may use; empty never means "all" |
+| `RADAR_FEEDS` | empty | comma-separated RSS/Atom URLs (e.g. procurement or news feeds) |
+| `SCHEDULER_INTERVAL_SECONDS` | `60` | how often the worker queues due radar searches |
 
 Prompts live in `prompts/*.md` and can be tuned without code changes; bump `version` when you edit one.

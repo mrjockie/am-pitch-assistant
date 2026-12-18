@@ -19,8 +19,8 @@ Bahasa Indonesia (default) or English.
 | 1 Foundation | Auth + roles, toolkit upload/ingestion, tagging, versioning/expiry, hybrid search, ask-the-KB, glossary, templates, jobs, LLM audit log | **Done** |
 | 2 Research & confirmation | Pitch projects, client research (web search), problem statements with sources, solution mapping with citations, confirmation UI, feedback store, version history | **Done** |
 | 3 Solution + outputs | Integrated solution, PPTX deck (main + appendix, speaker notes), script DOCX/PDF, slide/section regeneration, ID/EN switch | **Done** |
-| 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | Next |
-| 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Planned |
+| 4 Opportunity radar | Procurement + public-signal connectors, discovery mode, relevance scoring, saved searches, alerts | **Done** |
+| 5 Learning & management | Manager dashboard, win/loss, analytics, feedback loop | Next |
 
 ## Architecture
 
@@ -28,16 +28,18 @@ Bahasa Indonesia (default) or English.
 frontend/  Next.js 16 (App Router, TS, Tailwind v4). Client components call same-origin /api/*,
            rewritten to the FastAPI backend (next.config.ts, BACKEND_URL baked in at build time).
 backend/   FastAPI + SQLAlchemy 2 + Alembic. One Python package for API and worker.
-  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects, pitch)
+  app/api/        routers (auth, users, toolkits, kb, glossary, templates, admin, projects, pitch, radar + notifications)
   app/services/   ingest/ (parsers, chunking, thumbnails, pipeline), search.py, qa.py, glossary.py,
                   embeddings.py, storage.py, llm/ (client, prompts, redact, schemas, fake),
                   projects/ (workflow, research, mapping, snapshots),
-                  pitch/ (context, grounding, generate, render)
-  app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop
+                  pitch/ (context, grounding, generate, render),
+                  radar/ (connectors, run, scoring)
+  app/worker/     Postgres job queue (SELECT … FOR UPDATE SKIP LOCKED) + worker loop (also the radar scheduler)
   alembic/        migrations (one per phase: 0001_phase_1_foundation, …)
 prompts/   Versioned LLM prompt templates (*.md with YAML front-matter). Product team edits these.
 seed/      Fictional demo toolkits (+ generate_seed.py), glossary.csv, clients/*.json (canned offline research
-           for the fictional client PT Maju Bersama Finance). ALL DUMMY DATA.
+           for the fictional client PT Maju Bersama Finance), radar/signals.json (fictional tenders/news; dates relative
+           to the run date). ALL DUMMY DATA.
 docker-compose.yml  db (pgvector), embeddings (TEI bge-m3, profile "tei"), api, worker, web
 ```
 
@@ -72,6 +74,22 @@ assumptions, drops durations without a source, marks uncited %/money figures "to
 The appendix (official toolkit slide images, external sources with retrieval dates, assumptions) is built in code.
 Each change (regenerate slide, regenerate script part, manual edit, translate, restore) saves a new full
 `pitch_drafts` version; files (PPTX / DOCX / PDF) are rendered on download from the stored JSON.
+
+Data flow (Phase 4): saved `radar_searches` (mode `client` = watch one client, `discovery` = keywords/industry;
+optional signal types; schedule off/daily/weekly; alert threshold) → `radar_run` job (on create, "Run now", or
+queued by the worker's scheduler every SCHEDULER_INTERVAL_SECONDS when `next_run_at` has passed) →
+1. each connector in RADAR_CONNECTORS returns notes with `[S#]` markers + its real sources
+   (`radar/connectors.py`): `web_search` = `radar_search` prompt with the web search tool restricted to
+   RADAR_ALLOWED_DOMAINS; `feeds` = RSS/Atom URLs in RADAR_FEEDS (defusedxml), filtered by the search terms;
+2. `radar_signals` (fast, structured) extracts signals citing S-ids;
+3. code validation (`run.py::validate_signals`): no valid S-id → dropped; deadline/value kept only if they
+   appear in the cited source lines; type normalised and filtered; one signal per URL (`url_hash`), URLs seen
+   in earlier runs are skipped;
+4. `signal_mapping` (fast, ≤8 signals/call) on retrieved toolkit passages; product = cited chunk's toolkit;
+5. `radar/scoring.py` score 0–100 = fit 55 + type 20 + recency 15 + deadline 10 (breakdown stored and shown);
+6. one in-app `notifications` row per run for new signals ≥ the threshold that are not closed.
+Signals are triaged (new / saved / dismissed) or converted: "Create pitch project" makes a project
+(client = organisation, signal + URL in meeting notes) and starts Phase 2 research.
 
 ## Conventions
 
@@ -145,6 +163,11 @@ Each change (regenerate slide, regenerate script part, manual edit, translate, r
 15. **Script PDF via PyMuPDF Story (HTML → PDF)** — no LibreOffice dependency for the script; PPTX stays editable.
 16. **Language switch = translation of the current version** (`translate_draft`, glossary-guided), so the AM's
     edits are kept; ids and structure are copied from the original in code.
+17. **Radar connectors produce the same "notes + real sources" shape as client research** — one validation path
+    for every source (web search, feeds, future portal scrapers), so no connector can add an unsourced signal.
+18. **Score computed in code, not by the model** — explainable (breakdown in the UI), stable between runs, tested.
+19. **The worker is also the scheduler** — no cron service on the internal cloud; `next_run_at` is moved forward
+    when a run is queued, and a search never has two queued runs.
 
 
 ## Assumptions (chosen defaults; confirm or change)
@@ -173,8 +196,16 @@ Each change (regenerate slide, regenerate script part, manual edit, translate, r
   survive the source checks, the UI shows a warning instead of inventing more.
 - In offline mode (`LLM_PROVIDER=fake`) research is canned: the fictional seed client gets its JSON file; any other
   client gets a generic template whose sources are labelled "Offline demo … (not real research)".
-- Opportunity radar (Phase 4) starts with web search restricted to procurement/news domains; scrapers are
-  pluggable per source later. Alerts are in-app only.
+- Opportunity radar: web search restricted to a default list of Indonesian procurement, regulator and business
+  news domains (RADAR_ALLOWED_DOMAINS); it is **not verified here** that a parent domain such as `go.id` also covers
+  its subdomains (e.g. `lpse.xyz.go.id`) — check with the real API and list subdomains if needed. RSS/Atom feeds
+  are supported but none is configured by default. Portal-specific scrapers (e.g. INAPROC/LPSE) are pluggable later.
+- Alerts are in-app only (bell in the sidebar), one per run, to the search owner. No e-mail/WhatsApp yet.
+- One signal per source URL per search. Dates in feeds/notes without a day are ignored.
+- A tender whose deadline has passed stays visible as "Closed" with 0 deadline points and never triggers an alert.
+- Radar access follows projects: AMs see their own searches, managers/admins read all, owner (or admin) changes.
+- New searches default to weekly checks, alert threshold 60, and run immediately.
+- Converting a signal creates a project in Bahasa Indonesia, 30 minutes; the AM can edit details afterwards.
 - TEI image tag `cpu-1.8` could not be verified from the build environment; override with `TEI_IMAGE` if needed.
 - Pitch generation needs a confirmed project. Reopening and re-confirming marks existing drafts "outdated"
   (they stay viewable); the AM regenerates when ready.
